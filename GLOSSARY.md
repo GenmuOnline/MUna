@@ -36,4 +36,6 @@ Una persona que administra un mundo prepara el equipo inicial de los personajes.
 
 **Alias** es un nombre alternativo para un comando. Todos sus nombres comparten las comprobaciones del nombre original.
 
+**Destino** es el mapa y la celda que el servidor resolvió para un viaje propio o un traslado administrativo.
+
 **Propuesta** reúne los cambios solicitados por una llamada válida. El servidor confirma el resultado una vez que lo valida. El listener puede rechazar la solicitud sin alterar al jugador.

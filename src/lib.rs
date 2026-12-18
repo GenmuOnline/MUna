@@ -17,11 +17,12 @@ mod values;
 
 pub use catalog::{Catalog, ItemDefinition, StarterGrant};
 pub use commands::{
-    CommandConfig, CommandDecision, CommandRegistry, CommandRequest, command_declarations,
+    CommandConfig, CommandDecision, CommandRegistry, CommandRequest, MOVE_PERMISSION, MoveContext,
+    MoveDecision, MoveDestination, command_declarations, move_command_declarations,
 };
 pub use mlua;
 pub use module::{Error, Limits, ListenerError, Module, Phase};
-pub use player::{Character, Player, Stats};
+pub use player::{Character, GmContext, Player, Stats};
 pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};
 pub use starter::{StarterArgs, declarations};
 

@@ -12,6 +12,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 |---|---|---|---|
 | Equipo inicial | [welcome](examples/welcome.luau) | `Module::prepare_kit` | `declarations` |
 | Comandos | [commands](examples/commands.luau) | `CommandRegistry::prepare`, `resolve` y `CommandRequest::execute` | `command_declarations` |
+| Filtro de traslado | [move](examples/move.luau) | `CommandRegistry::prepare_with_move`, `resolve` y `CommandRequest::execute_move` | `move_command_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 
 Cada perfil tiene su propio archivo de tipos. Generá uno con las claves de la generación para el módulo que editás. La API de kits sigue limitada a `MUna.on_starter`. M2 agrega los siguientes perfiles en la biblioteca. El llamador elige uno por ejecución y suministra un plazo absoluto y un presupuesto de memoria por VM.
@@ -29,6 +30,24 @@ El anfitrión declara nombres administrativos reservados y comandos desactivados
 1. Resolvé la línea con `resolve`. Revisá la sesión, los permisos y la frecuencia usando `request.name()` antes de ejecutar.
 2. Una consulta puede devolver `command:reply(texto)` o `command:deny(motivo)`. El filtro de `reset` puede devolver `command:allow()`. Se exige exactamente una decisión propia y mensajes UTF-8 no vacíos sin NUL.
 3. `Allow` permite continuar con las comprobaciones del servidor. Una operación nativa sin filtro también devuelve `Allow`. El servidor conserva la responsabilidad por límites del cliente, cobro y confirmación única.
+
+### Filtro de traslado
+
+El ejemplo [move.luau](examples/move.luau) habilita viajes propios a Lorencia y Noria y pide nivel 50, o nivel 32 para Magic Gladiator, y 2.000 Zen. El servidor prepara la ruta nativa con `CommandRegistry::prepare_with_move`, que exige un filtro registrado. Usá el nombre canónico `move` al registrar el filtro para que coincida con el perfil del editor. Los alias definidos con `CommandConfig` resuelven al mismo nombre canónico.
+
+El servidor le pasa a `execute_move` el jugador, el estado `GmContext` con los permisos ya resueltos para el actor y el mundo actual, el traslado resuelto en `MoveContext` y los límites de ejecución. MUna exige el modo GM activo y el permiso `player.move` antes de ejecutar el filtro de un traslado administrativo. El filtro recibe los siguientes miembros de solo lectura durante la llamada.
+
+| Miembro | Valor |
+|---|---|
+| `player.gm_active` | Booleano proporcionado por el servidor. Indica si el modo GM está activo y habilitado para el jugador en ese mundo. |
+| `player:has_permission(nombre)` | Consulta por una sola cadena UTF-8 no vacía y sin NUL. Devuelve `true` si el jugador tiene el permiso y `false` si el permiso es conocido y no lo tiene. Un nombre desconocido produce un error. |
+| `command.arguments` | Texto de los argumentos, solo para información. Las reglas de traslado usan el destinatario y el destino canónicos. |
+| `command.target` | Nombre canónico del personaje en la forma administrativa, incluso cuando el GM se nombra a sí mismo, o `nil` en un viaje propio. |
+| `command.destination` | Vista con `map`, el nombre canónico del mapa, y `x` e `y`, las coordenadas enteras de la celda. Rust admite valores de 0 a 65.535 en la interfaz. El perfil del servidor determina los límites efectivos. |
+
+El filtro de traslado admite `allow()`, `deny(motivo)` y `reply(texto)`. `allow()` propone un costo de cero Zen. Para un viaje propio, `allow_with_zen_cost(zen)` propone descontar un importe entero entre 0 y 4.294.967.295 Zen. Invocar ese método en un traslado administrativo produce un error.
+
+El servidor debe comprobar la sesión y la autorización, resolver los argumentos a un destinatario y un destino canónicos y validar la celda según el perfil antes de invocar el filtro. Antes de aplicar un `Allow`, debe volver a comprobar la sesión, la autorización y el destino, y validar el saldo. El servidor debe confirmar el traslado y cualquier cobro juntos. Las pruebas de MUna ejercitan el filtro en memoria.
 
 ### Reset
 

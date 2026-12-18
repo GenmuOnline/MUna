@@ -54,11 +54,23 @@ fn close(a: &str, b: &str) -> bool {
 }
 
 pub(crate) fn seal(lua: &Lua, table: &Table, name: &'static str) -> Result<()> {
+    seal_with_optional(lua, table, name, None)
+}
+
+pub(crate) fn seal_with_optional(
+    lua: &Lua,
+    table: &Table,
+    name: &'static str,
+    optional: Option<&'static str>,
+) -> Result<()> {
     let meta = lua.create_table()?;
     meta.set(
         "__index",
-        lua.create_function(move |_, (t, key): (Table, Value)| -> Result<()> {
+        lua.create_function(move |_, (t, key): (Table, Value)| -> Result<Value> {
             let key = text(&key, "member")?;
+            if optional == Some(key.as_str()) {
+                return Ok(Value::Nil);
+            }
             let mut suggestion = None;
             t.for_each::<String, Value>(|candidate, _| {
                 if close(&key, &candidate) && suggestion.as_ref().is_none_or(|s| &candidate < s) {
@@ -66,6 +78,12 @@ pub(crate) fn seal(lua: &Lua, table: &Table, name: &'static str) -> Result<()> {
                 }
                 Ok(())
             })?;
+            if let Some(candidate) = optional
+                && close(&key, candidate)
+                && suggestion.as_ref().is_none_or(|s| candidate < s.as_str())
+            {
+                suggestion = Some(candidate.to_owned());
+            }
             let hint = suggestion
                 .map(|s| format!("; did you mean {name}.{s}?"))
                 .unwrap_or_default();

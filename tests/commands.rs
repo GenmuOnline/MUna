@@ -1,5 +1,8 @@
 mod world;
-use muna::{CommandConfig, CommandDecision::*, CommandRegistry, command_declarations};
+use muna::{
+    CommandConfig, CommandDecision::*, CommandRegistry, GmContext, MOVE_PERMISSION, MoveContext,
+    MoveDecision, MoveDestination, Player, command_declarations,
+};
 use std::sync::Arc;
 use world::*;
 
@@ -300,4 +303,406 @@ fn disabled_names_must_identify_an_existing_command() {
             .is_err()
         );
     }
+}
+
+#[test]
+fn native_move_filters_use_the_policy_of_each_world() {
+    let example = include_str!("../examples/move.luau");
+    let first = compile(example);
+    let second =
+        compile(&example.replace("minimum_travel_level = 50", "minimum_travel_level = 55"));
+    let prepare = |module: &muna::Module| {
+        CommandRegistry::prepare_with_move(
+            &[module],
+            &["dark_lord", "magic_gladiator"],
+            CommandConfig {
+                aliases: &[("move", &["viajar"])],
+                ..Default::default()
+            },
+            limits(),
+        )
+        .unwrap()
+    };
+    let first = prepare(&first);
+    let second = prepare(&second);
+    for (registry, world, class, level, expected) in [
+        (
+            &first,
+            3,
+            "dark_lord",
+            49,
+            MoveDecision::Deny("Necesitás nivel 50 para viajar.".into()),
+        ),
+        (
+            &first,
+            3,
+            "dark_lord",
+            50,
+            MoveDecision::Allow { zen: 2000 },
+        ),
+        (
+            &second,
+            4,
+            "dark_lord",
+            50,
+            MoveDecision::Deny("Necesitás nivel 55 para viajar.".into()),
+        ),
+        (
+            &first,
+            3,
+            "magic_gladiator",
+            31,
+            MoveDecision::Deny("Necesitás nivel 32 para viajar.".into()),
+        ),
+        (
+            &first,
+            3,
+            "magic_gladiator",
+            32,
+            MoveDecision::Allow { zen: 2000 },
+        ),
+    ] {
+        let mut actor = hero();
+        actor.class = class.into();
+        actor.level = level;
+        let request = registry.resolve("/VIAJAR Lorencia").unwrap();
+        assert_eq!(request.name(), "move");
+        assert!(request.has_filter());
+        let decision = request
+            .execute_move(
+                Player {
+                    character: &actor,
+                    world,
+                },
+                GmContext {
+                    gm_active: false,
+                    permissions: &[(MOVE_PERMISSION, false)],
+                },
+                MOVE,
+                limits(),
+            )
+            .unwrap();
+        assert_eq!(decision, expected);
+        assert_eq!(actor.zen, 8_000_000);
+    }
+}
+
+#[test]
+fn administrative_move_requires_gm_and_a_current_world_grant_before_luau() {
+    let allow = compile("MUna.on_command('move',function(p,c) return c:allow() end)");
+    let registry =
+        CommandRegistry::prepare_with_move(&[&allow], CLASSES, Default::default(), limits())
+            .unwrap();
+    let staff = MoveContext {
+        target: Some("Ana"),
+        ..MOVE
+    };
+    for (gm_active, permissions) in [
+        (false, &[(MOVE_PERMISSION, true)][..]),
+        (true, &[(MOVE_PERMISSION, false)][..]),
+        (true, &[][..]),
+    ] {
+        let err = registry
+            .resolve("/move Ana Lorencia 125 130")
+            .unwrap()
+            .execute_move(
+                online(&hero()),
+                GmContext {
+                    gm_active,
+                    permissions,
+                },
+                staff,
+                limits(),
+            )
+            .unwrap_err();
+        assert_eq!(err.event, "execute command");
+        assert!(
+            err.message
+                .contains("administrative move requires GM mode and player.move"),
+            "{err}"
+        );
+    }
+    let decision = registry
+        .resolve("/move Ana Lorencia 125 130")
+        .unwrap()
+        .execute_move(
+            online(&hero()),
+            GmContext {
+                gm_active: true,
+                permissions: &[(MOVE_PERMISSION, true)],
+            },
+            staff,
+            limits(),
+        )
+        .unwrap();
+    assert_eq!(decision, MoveDecision::Allow { zen: 0 });
+}
+
+const MOVE: MoveContext<'_> = MoveContext {
+    target: None,
+    destination: MoveDestination {
+        map: "lorencia",
+        x: 125,
+        y: 130,
+    },
+};
+
+#[test]
+fn move_filter_has_strict_read_only_inputs() {
+    let prepared = |body: &str| {
+        let source = format!("MUna.on_command('move',function(p,c) {body} end)");
+        let module = compile(&source);
+        CommandRegistry::prepare_with_move(&[&module], CLASSES, Default::default(), limits())
+            .unwrap()
+    };
+    let permissions = [(MOVE_PERMISSION, false), ("player.inspect", true)];
+    let run = |registry: &CommandRegistry| {
+        registry.resolve("/move Lorencia  ").unwrap().execute_move(
+            online(&hero()),
+            GmContext {
+                gm_active: false,
+                permissions: &permissions,
+            },
+            MOVE,
+            limits(),
+        )
+    };
+
+    let valid = prepared(
+        r#"
+        assert(c.arguments == "Lorencia")
+        assert(c.target == nil and c.destination.map == "lorencia")
+        assert(c.destination.x == 125 and c.destination.y == 130)
+        assert(p.gm_active == false and p:has_permission("player.move") == false)
+        assert(p:has_permission("player.inspect") == true)
+        return c:allow()
+        "#,
+    );
+    assert_eq!(run(&valid).unwrap(), MoveDecision::Allow { zen: 0 });
+    for (expression, message) in [
+        (
+            "p:has_permission('player.mov')",
+            "unknown permission \"player.mov\"",
+        ),
+        ("p:has_permission()", "expected exactly one permission"),
+        (
+            "p:has_permission('player.move', nil)",
+            "expected exactly one permission",
+        ),
+        (
+            "p:has_permission(42)",
+            "permission must be nonempty UTF-8 text",
+        ),
+        (
+            "p:has_permission('')",
+            "permission must be nonempty UTF-8 text",
+        ),
+        (
+            "p:has_permission('player.move\\0')",
+            "permission must be nonempty UTF-8 text",
+        ),
+        ("p.has_permission({}, 'player.move')", "bad argument"),
+    ] {
+        let registry = prepared(&format!("local unused = {expression} return c:allow()"));
+        let err = run(&registry).unwrap_err();
+        assert_eq!(err.module, "test.luau");
+        assert_eq!(err.event, "on_command");
+        assert!(err.message.contains(message), "{expression}: {err}");
+    }
+    for statement in [
+        "p.gm_active = true",
+        "p.has_permission = function() return true end",
+        "c.target = 'someone else'",
+        "c.destination = {}",
+        "c.destination.x = 0",
+        "local unused = c.destination.bad_field",
+    ] {
+        assert!(
+            run(&prepared(&format!("{statement} return c:allow()"))).is_err(),
+            "{statement}"
+        );
+    }
+    assert_eq!(run(&valid).unwrap(), MoveDecision::Allow { zen: 0 });
+}
+
+#[test]
+fn native_move_is_opt_in_and_requires_resolved_context() {
+    let module = compile("MUna.on_command('move',function(p,c) return c:allow() end)");
+    let generic =
+        CommandRegistry::prepare(&[&module], CLASSES, Default::default(), limits()).unwrap();
+    let no_move = CommandRegistry::prepare(&[], CLASSES, Default::default(), limits()).unwrap();
+    assert!(no_move.resolve("/move").is_none());
+    let actor = hero();
+    let gm = GmContext {
+        gm_active: false,
+        permissions: &[],
+    };
+    assert!(
+        generic
+            .resolve("/move")
+            .unwrap()
+            .execute(online(&actor), limits())
+            .is_err()
+    );
+    assert!(
+        generic
+            .resolve("/move")
+            .unwrap()
+            .execute_move(online(&actor), gm, MOVE, limits())
+            .is_err()
+    );
+
+    let alias_only = compile("MUna.on_command('go', {aliases={'move'}}, function() end)");
+    for modules in [&[][..], &[&alias_only][..]] {
+        let Err(err) =
+            CommandRegistry::prepare_with_move(modules, CLASSES, Default::default(), limits())
+        else {
+            panic!("expected missing move filter error");
+        };
+        assert!(
+            err.message
+                .contains("native move requires a registered move filter"),
+            "{err}"
+        );
+    }
+    let Err(collision) = CommandRegistry::prepare_with_move(
+        &[&module, &alias_only],
+        CLASSES,
+        Default::default(),
+        limits(),
+    ) else {
+        panic!("expected move alias collision");
+    };
+    assert!(collision.message.contains("duplicate move"), "{collision}");
+    let native = CommandRegistry::prepare_with_move(
+        &[&module],
+        CLASSES,
+        CommandConfig {
+            aliases: &[("move", &["viajar"])],
+            ..Default::default()
+        },
+        limits(),
+    )
+    .unwrap();
+    assert!(native.resolve("/viajar").unwrap().has_filter());
+    assert!(
+        native
+            .resolve("/viajar")
+            .unwrap()
+            .execute(online(&actor), limits())
+            .is_err()
+    );
+    assert!(
+        native
+            .resolve("/reset")
+            .unwrap()
+            .execute_move(online(&actor), gm, MOVE, limits())
+            .is_err()
+    );
+    let mut expired = limits();
+    expired.deadline = std::time::Instant::now();
+    let err = native
+        .resolve("/viajar")
+        .unwrap()
+        .execute_move(online(&actor), gm, MOVE, expired)
+        .unwrap_err();
+    assert!(
+        err.message.contains("execution time limit exceeded"),
+        "{err}"
+    );
+
+    let disabled = CommandRegistry::prepare_with_move(
+        &[&module],
+        CLASSES,
+        CommandConfig {
+            aliases: &[("move", &["viajar"])],
+            disabled: &["move"],
+            ..Default::default()
+        },
+        limits(),
+    )
+    .unwrap();
+    assert!(disabled.resolve("/move").is_none() && disabled.resolve("/viajar").is_none());
+}
+
+#[test]
+fn move_declarations_describe_only_the_opted_in_filter() {
+    let types = muna::move_command_declarations(CLASSES);
+    for member in [
+        "name: \"move\"",
+        "read gm_active: boolean",
+        "read has_permission:",
+        "read target: string?",
+        "read allow_with_zen_cost:",
+        "read destination: MoveDestination",
+        "read map: string",
+        "read x: number",
+        "read y: number",
+    ] {
+        assert!(types.contains(member), "{member}");
+    }
+    for types in [
+        command_declarations(CLASSES),
+        muna::reset_declarations(CLASSES),
+    ] {
+        assert!(!types.contains("gm_active") && !types.contains("MoveDestination"));
+    }
+}
+
+#[test]
+fn move_filter_proposes_a_zen_cost_only_for_self_travel() {
+    let actor = hero();
+    let run = |body: &str, target: Option<&str>| {
+        let script = format!("MUna.on_command('move',function(p,c) {body} end)");
+        let module = compile(&script);
+        let routes =
+            CommandRegistry::prepare_with_move(&[&module], CLASSES, Default::default(), limits())
+                .unwrap();
+        let line = if target.is_some() {
+            "/move Ana Lorencia 125 130"
+        } else {
+            "/move Lorencia"
+        };
+        routes.resolve(line).unwrap().execute_move(
+            online(&actor),
+            GmContext {
+                gm_active: target.is_some(),
+                permissions: &[(MOVE_PERMISSION, true)],
+            },
+            MoveContext { target, ..MOVE },
+            limits(),
+        )
+    };
+    for (arg, zen) in [("0", 0), ("2000", 2000), ("4294967295", u32::MAX)] {
+        let decision = run(&format!("return c:allow_with_zen_cost({arg})"), None).unwrap();
+        assert_eq!(decision, MoveDecision::Allow { zen });
+    }
+    assert_eq!(
+        run("return c:deny('viaje restringido')", None).unwrap(),
+        MoveDecision::Deny("viaje restringido".into()),
+    );
+    assert_eq!(actor.zen, 8_000_000);
+    for arg in ["-1", "1.5", "'2000'", "4294967296", "0/0", "1/0"] {
+        let err = run(&format!("return c:allow_with_zen_cost({arg})"), None).unwrap_err();
+        assert!(
+            err.message
+                .contains("invalid unsigned integer for Zen cost"),
+            "{arg}: {err}"
+        );
+    }
+    for body in [
+        "return c:allow_with_zen_cost()",
+        "return c:allow_with_zen_cost(2000, nil)",
+        "return c.allow_with_zen_cost({}, 2000)",
+        "c:allow_with_zen_cost(2000) return c:deny('too late')",
+        "return c:allow_with_zen_cost(2000), nil",
+    ] {
+        assert!(run(body, None).is_err(), "{body}");
+    }
+    let err = run("return c:allow_with_zen_cost(0)", Some("Ana")).unwrap_err();
+    assert!(
+        err.message
+            .contains("allow_with_zen_cost requires self-travel"),
+        "{err}"
+    );
 }
