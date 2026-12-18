@@ -16,6 +16,7 @@ Choose the relevant skill for the task. Codex reads `.agents/skills`. Claude Cod
 | Change scoped Rust views, listener contracts or editor declarations | [muna-bindings](.agents/skills/muna-bindings/SKILL.md) |
 | Adapt Lua to Luau, diagnose unavailable globals or refine optional types | [muna-luau](.agents/skills/muna-luau/SKILL.md) |
 | Test Luau policies through Rust or isolate a misleading failure | [muna-luau-testing](.agents/skills/muna-luau-testing/SKILL.md) |
+| Review a Luau diff for changed behavior, scope or compatibility | [muna-luau-review](.agents/skills/muna-luau-review/SKILL.md) |
 | Implement or refactor Rust code | [rust-best-practices](.agents/skills/rust-best-practices/SKILL.md) |
 | Reproduce failures and write Rust tests | [rust-testing](.agents/skills/rust-testing/SKILL.md) |
 | Review Rust changes and prioritize findings | [rust-review](.agents/skills/rust-review/SKILL.md) |
