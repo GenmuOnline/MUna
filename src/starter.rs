@@ -38,15 +38,18 @@ pub(crate) fn catalog(out: &mut String, name: &str, keys: &[&str], definition: &
     out.push_str("}\n");
 }
 
-fn write_member(out: &mut String, key: &str) {
+pub(crate) fn identifier(key: &str) -> bool {
     const KEYWORDS: &[&str] = &[
         "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in",
         "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
     ];
-    if key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+    key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
         && !KEYWORDS.contains(&key)
-    {
+}
+
+fn write_member(out: &mut String, key: &str) {
+    if identifier(key) {
         out.push_str(key);
         return;
     }

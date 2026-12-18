@@ -852,6 +852,8 @@ Rust valida nombres únicos y aptos para Luau, exige `Default` y comprueba los e
 
 ### Una regla por canal
 
+La biblioteca incluye el [perfil H2](../../README.md#presentación-del-chat). La configuración del servidor, el protocolo y el envío corresponden a H1 y H3.
+
 Dentro de un módulo de chat, `Chat.Channel` y `Chat.Color` están disponibles al registrar las funciones. `MUna.on_chat(canal, función)` asocia una regla de presentación a cada canal elegido. Para destacar los privados en cian alcanza con esta regla.
 
 ```luau

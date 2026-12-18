@@ -11,6 +11,7 @@ PROFILES = {
     "commands": ("examples/commands.luau",),
     "move": ("examples/move.luau",),
     "post-price": ("examples/post_price.luau",),
+    "chat": ("examples/chat.luau",),
     "reset": ("examples/reset.luau", "examples/cumulative.luau"),
 }
 

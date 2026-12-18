@@ -14,6 +14,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 | Comandos | [commands](examples/commands.luau) | `CommandRegistry::prepare`, `resolve` y `CommandRequest::execute` | `command_declarations` |
 | Filtro de traslado | [move](examples/move.luau) | `CommandRegistry::prepare_with_move`, `resolve` y `CommandRequest::execute_move` | `move_command_declarations` |
 | Precio de `/post` | [post_price](examples/post_price.luau) | `Module::validate_post_price` y `Module::post_price` | `post_price_declarations` |
+| Chat | [chat](examples/chat.luau) | `Module::prepare_chat` y `PreparedChat::present` | `chat_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 
 Cada perfil tiene su propio archivo de tipos. Generá uno con las claves de la generación para el módulo que editás. La API de kits sigue limitada a `MUna.on_starter`. M2 agrega los siguientes perfiles en la biblioteca. El llamador elige uno por ejecución y suministra un plazo absoluto y un presupuesto de memoria por VM.
@@ -65,7 +66,7 @@ Los últimos tres campos usan enteros de 32 bits sin signo. La fórmula devuelve
 
 El anfitrión usa `Module::validate_post_price` para comprobar el registro de una revisión candidata y `Module::post_price` con datos representativos para comprobar la fórmula. El servidor decide qué revisión publica, comprueba el nivel mínimo y el saldo y coordina el cobro con una sola entrega. Con precio fijo, el servidor omite la VM. La integración de la configuración, ventana, recarga, cobro y entrega queda pendiente en el servidor. [Contrato de publicación](docs/specs/muna.md#nivel-y-costo-de-post)
 
-## Reset
+### Reset
 
 `MUna.on_reset` acepta una sola función, local o anónima. El servidor debe invocar la misma política desde un comando autorizado o un NPC. Este listener termina sin devolver valores. `return reset:deny(motivo)` interrumpe la función y descarta el borrador. Una excepción, un vencimiento, un segundo ajuste del mismo tipo o un pedido posterior al rechazo también impiden publicar cambios.
 
@@ -77,7 +78,7 @@ El anfitrión usa `Module::validate_post_price` para comprobar el registro de un
 | `set_points(n)` o `add_points(n)` | Reemplazar el saldo de puntos libres o sumar. Omitir ambos conserva el saldo. |
 | `move_to_town()` | Traslado al pueblo dentro del juego. Al omitirlo se conserva la celda. |
 
-Costo y puntos usan enteros de 0 a 4.294.967.295 en la interfaz. Los límites efectivos dependen del mundo y del perfil. El servidor debe comprobar versión, sesión, precio, saldo, topes, equipo y desbordamiento de sumas antes de confirmar todo junto. M2 no accede a la base ni envía mensajes. El consumo de ítems, el ajuste individual de atributos y los listeners de chat, premios y cajas requieren contratos posteriores.
+Costo y puntos usan enteros de 0 a 4.294.967.295 en la interfaz. Los límites efectivos dependen del mundo y del perfil. El servidor debe comprobar versión, sesión, precio, saldo, topes, equipo y desbordamiento de sumas antes de confirmar todo junto. M2 no accede a la base ni envía mensajes. El consumo de ítems, el ajuste individual de atributos y los listeners de premios y cajas requieren contratos posteriores.
 
 ## Una regla de bienvenida
 
@@ -93,6 +94,23 @@ end)
 ```
 
 Un módulo de kits registra exactamente una función al cargarse. Puede omitir argumentos finales. El módulo y la función terminan sin devolver valores, incluso un `return nil` se rechaza. Una regla que no llama a `add` aporta cero pedidos.
+
+## Presentación del chat
+
+[chat.luau](examples/chat.luau) registra `MUna.on_chat(Chat.Channel.Whisper, callback)` en el perfil de presentación H2. Cada canal habilitado permite una regla. El anfitrión construye `ChatProfile` con los canales y colores compatibles de la generación y el mundo. Cada canal habilitado incluye `Default`. El registro y el editor ven la unión de esas paletas mediante `Chat.Color`. `message:set_color(color)` comprueba que el color esté disponible en el canal de la llamada.
+
+| Miembro | Contrato de la llamada |
+|---|---|
+| `message.sender` | Vista de solo lectura con `name` (texto), `world` (identificador del mundo como entero de 0 a 65.535) y `gm_active` (booleano). El anfitrión presta el estado efectivo de GM tras comprobar el permiso del mundo y el modo activo. |
+| `message:set_color(color)` | Acepta un objeto `Chat.Color`. La última selección prevalece. Omitir la llamada o elegir `Default` conserva el color nativo. |
+| `message:show_world()` | Solicita mostrar el mundo del remitente. |
+| `message:show_gm_badge()` | Solicita la marca oficial. La llamada falla si `sender.gm_active` es falso. |
+
+Los métodos devuelven cero valores. Las dos solicitudes de marca admiten repeticiones. La función termina sin devolver valores y las vistas vencen después de la llamada. El módulo recibe la identidad del remitente. El texto, los destinatarios y la entrega quedan en el anfitrión.
+
+`Module::prepare_chat` devuelve una candidata `PreparedChat` después de cargar las reglas y probar cada canal registrado con el nombre y mundo de prueba suministrados, con el GM activo e inactivo. Todas las pruebas comparten el plazo absoluto. El anfitrión puede probar más remitentes con `PreparedChat::present` antes de publicar. Un error deja disponible la revisión anterior.
+
+`PreparedChat::present` devuelve `Ok(ChatPresentation)` con la propuesta visual o la presentación nativa si el canal habilitado carece de regla. `color: None` conserva el color del canal y las dos marcas desactivadas conservan el encabezado original. Ante `Err(ListenerError)` el anfitrión descarta la propuesta y conserva la presentación nativa del mensaje autorizado. El anfitrión revalida la autoridad de GM antes de aplicar la marca y conserva el estilo nativo si el cliente receptor carece del color elegido. H1 y H3 cubren la configuración, el envío y la verificación en cliente.
 
 ## Contrato de kits
 
