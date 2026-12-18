@@ -250,3 +250,15 @@ fn a_late_failure_discards_the_private_proposal() {
     let error = prepare(&module, true).unwrap_err();
     assert!(error.message.contains("cancel after add"));
 }
+
+#[test]
+fn rejects_raw_nul_in_source_instead_of_running_a_prefix() {
+    let registration = "MUna.on_starter(function() end)";
+    let bad = format!("{registration}\n\0{registration}");
+    let error = Module::compile("cut.luau", &bad, deadline())
+        .err()
+        .expect("invalid source");
+    assert_eq!(error.phase, muna::Phase::Compile);
+    assert!(error.message.contains("NUL") && error.message.contains("cut.luau:2"));
+    run(r#"MUna.on_starter(function() assert(#"\0" == 1) end)"#).unwrap();
+}

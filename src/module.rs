@@ -56,6 +56,13 @@ impl Module {
                     "a nonempty source name without NUL is required",
                 ));
             }
+            // Luau treats a raw NUL as end of input and would accept just the prefix.
+            if let Some((prefix, _)) = source.split_once('\0') {
+                let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
+                return Err(mlua::Error::runtime(format!(
+                    "{name}:{line}: NUL in source"
+                )));
+            }
             Compiler::new().compile(source)
         })?;
         Ok(Self {
