@@ -137,12 +137,12 @@ fn decisions_are_scoped_single_and_typed() {
         "return c.reply({},'a')",
         "c:reply('a') return c:reply('b')",
         "c:reply('a') error('late')",
-        "p.level=5",
-        "p.stats.strength=1",
-        "local a=p.levl",
-        "classes.dark_lord.key='x'",
-        "c.arguments='changed'",
-        "MUna.on_command('other',function()end)",
+        "p.level=5 return c:reply('ok')",
+        "p.stats.strength=1 return c:reply('ok')",
+        "local a=p.levl return c:reply('ok')",
+        "classes.dark_lord.key='x' return c:reply('ok')",
+        "c.arguments='changed' return c:reply('ok')",
+        "MUna.on_command('other',function()end) return c:reply('ok')",
     ] {
         let src = format!("MUna.on_command('q',function(p,c) {body} end)");
         let module = compile(&src);
@@ -170,4 +170,64 @@ fn decisions_are_scoped_single_and_typed() {
         assert!(types.contains(field), "{field}");
     }
     assert!(!types.contains("on_reset") && !types.contains("on_starter"));
+}
+
+#[test]
+fn native_routes_and_empty_worlds_honor_deadlines() {
+    let registry = CommandRegistry::prepare(&[], CLASSES, Default::default(), limits()).unwrap();
+    let mut expired = limits();
+    expired.deadline = std::time::Instant::now();
+    assert!(CommandRegistry::prepare(&[], CLASSES, Default::default(), expired).is_err());
+    assert!(
+        registry
+            .resolve("/post text")
+            .unwrap()
+            .execute(online(&hero()), expired)
+            .is_err()
+    );
+}
+
+#[test]
+fn checks_the_byte_budget_while_decoding_and_shares_the_canonical_name() {
+    let m = compile(
+        r#"
+        local a = "x"
+        for n=1,15 do a=a..a end
+        local aliases = {}
+        for n=1,129 do aliases[n]=a end
+        aliases[130] = false
+        MUna.on_command("example", {aliases=aliases}, function() end)
+    "#,
+    );
+    let mut l = limits();
+    l.memory_bytes = (4 << 20).try_into().unwrap();
+    let Err(err) = CommandRegistry::prepare(&[&m], CLASSES, Default::default(), l) else {
+        panic!()
+    };
+    assert!(err.message.contains("name budget"), "{err}");
+    let m = compile(include_str!("../examples/commands.luau"));
+    let reg = CommandRegistry::prepare(&[&m], CLASSES, Default::default(), limits()).unwrap();
+    assert!(std::ptr::eq(
+        reg.resolve("/rr").unwrap().name(),
+        reg.resolve("/reset").unwrap().name()
+    ));
+}
+
+#[test]
+fn disabled_names_must_identify_an_existing_command() {
+    for wrong in ["resett", "rr"] {
+        let module = compile(include_str!("../examples/commands.luau"));
+        assert!(
+            CommandRegistry::prepare(
+                &[&module],
+                CLASSES,
+                CommandConfig {
+                    disabled: &[wrong],
+                    ..Default::default()
+                },
+                limits()
+            )
+            .is_err()
+        );
+    }
 }

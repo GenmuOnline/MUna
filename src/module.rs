@@ -234,6 +234,12 @@ pub struct Limits {
     pub deadline: Instant,
 }
 
+impl Limits {
+    pub(crate) fn check(self) -> mlua::Result<()> {
+        check_time(self.deadline)
+    }
+}
+
 /// A diagnostic owned by the host. No handle to a Lua value escapes.
 #[derive(Debug)]
 pub struct ListenerError {
