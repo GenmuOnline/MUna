@@ -31,7 +31,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comandos | `muna::command_declarations(classes)` | Jugador y decisión en `on_command` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 
-`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. El analizador de Luau aceptó los archivos generados en M2. La experiencia de autocompletado en un editor real sigue pendiente de verificación.
+`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Los tres archivos generados pasan la comprobación de sintaxis. Con `luau-lsp` 1.71.0, el [ejemplo de reset tipado](../.agents/skills/muna-luau/SKILL.md#example) pasa el análisis estático. En cambio, al analizar `examples/commands.luau` con el perfil de comandos, el analizador desconoce los nombres `Player` y `PlayerCommand` usados como anotaciones. El [diagnóstico de los bindings](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail) permite reproducirlo. La prueba en un editor real sigue pendiente.
 
 ## Diseño y próximas entregas
 
@@ -47,11 +47,15 @@ Para saber qué podés ejecutar hoy, usá la [referencia de la biblioteca](../RE
 
 ## Trabajar con agentes
 
-[AGENTS.md](../AGENTS.md#skills) reúne las instrucciones para Codex y Claude Code. Las cinco skills están en el repositorio y comparten una sola copia. Abrí la carpeta de MUna en la rama que las contiene.
+[AGENTS.md](../AGENTS.md#skills) reúne las instrucciones de las nueve skills. Abrí el repositorio de MUna y usá el nombre con `$` en Codex o con `/` en Claude Code. Por ejemplo, escribí `$muna-luau Revisá si este reset funciona con una elfa sin mando` o `/muna-luau Revisá si este reset funciona con una elfa sin mando`.
 
-| Objetivo | Ejemplo en Codex | Ejemplo en Claude Code |
-|---|---|---|
-| Probar una regla | `$muna-rules Probá un reset que conserve los atributos y sume 300 puntos libres.` | `/muna-rules Probá un reset que conserve los atributos y sume 300 puntos libres.` |
-| Revisar una propiedad | `$muna-bindings Verificá player.stats.command para una clase sin mando.` | `/muna-bindings Verificá player.stats.command para una clase sin mando.` |
+| Skill | Ejemplo de pedido |
+|---|---|
+| [muna-rules](../.agents/skills/muna-rules/SKILL.md) | Dale dos Kris al Dark Lord, una en la casilla 12. Comprobá los pedidos antes de activarlos. |
+| [muna-luau](../.agents/skills/muna-luau/SKILL.md) | Adaptá esta función de Lua a las operaciones disponibles en el perfil de reset. |
+| [muna-luau-testing](../.agents/skills/muna-luau-testing/SKILL.md) | Probá que el reset se rechace en nivel 399 y sume 300 puntos a partir de 400. |
+| [muna-luau-review](../.agents/skills/muna-luau-review/SKILL.md) | Revisá si este cambio al reset puede borrar puntos libres o atributos ya asignados. |
+| [muna-luau-performance](../.agents/skills/muna-luau-performance/SKILL.md) | Medí por separado cuánto tardan el filtro de `/rr` y el cálculo del reset en la biblioteca. |
+| [muna-bindings](../.agents/skills/muna-bindings/SKILL.md) | Compará la misma clave de ítem en dos catálogos y revisá los tipos generados. |
 
-También podés usar `rust-best-practices`, `rust-testing` y `rust-review` con el mismo prefijo. Si tu copia de Git no admite enlaces simbólicos, pedile al agente que lea el archivo `.agents/skills/<nombre>/SKILL.md` directamente. La [procedencia de las skills](../.agents/skills/ORIGINS.md) incluye las licencias de las tres guías de Rust.
+Para trabajar en Rust también están `rust-best-practices`, `rust-testing` y `rust-review`. Ambas herramientas leen las mismas guías. Si tu copia de Git no admite enlaces simbólicos, pedile al agente que lea `.agents/skills/<nombre>/SKILL.md` directamente. Consultá las [referencias y licencias](../.agents/skills/ORIGINS.md) antes de actualizar las skills.
