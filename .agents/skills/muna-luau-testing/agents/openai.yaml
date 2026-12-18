@@ -1,0 +1,4 @@
+interface:
+  display_name: "MUna Luau tests"
+  short_description: "Test listeners in the real VM and isolate failures"
+  default_prompt: "Use $muna-luau-testing to exercise a MUna policy in the real VM with boundary cases and a negative control."
