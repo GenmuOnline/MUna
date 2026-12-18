@@ -39,7 +39,21 @@ python3 tools/check_editor.py
 
 El comando analiza los ejemplos de cada perfil por separado. Reemplaza `target/starter.d.luau`, `target/commands.d.luau` y `target/reset.d.luau` cuando los tres perfiles pasan. Si falla el generador o el analizador, conservás los archivos previos.
 
-En el editor configurá únicamente el archivo del perfil que estés usando. Con `commands.d.luau`, `player.` ofrece `level` y `stats`, y `command:` ofrece `allow`, `deny` y `reply`. Cargá el perfil de reset para editar el cálculo del reset. Si todavía ves `Unknown type`, regenerá los archivos y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
+En VS Code, esta configuración de proyecto carga el perfil de comandos con el mismo solver que usa el CI. El solver nuevo interpreta las propiedades de solo lectura de los perfiles. La configuración funciona con las flags en local. [Configuración de luau-lsp 1.71.0](https://github.com/JohnnyMorganz/luau-lsp/blob/1.71.0/editors/code/package.json#L302-L325)
+
+```json
+{
+  "luau-lsp.platform.type": "standard",
+  "luau-lsp.fflags.enableByDefault": false,
+  "luau-lsp.fflags.enableNewSolver": true,
+  "luau-lsp.fflags.sync": false,
+  "luau-lsp.types.definitionFiles": {
+    "@muna": "target/commands.d.luau"
+  }
+}
+```
+
+Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Cambiá la ruta a `target/reset.d.luau` para el cálculo del reset o a `target/starter.d.luau` para kits. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
 
 ## Diseño y próximas entregas
 

@@ -37,7 +37,8 @@ def main():
             analysis = subprocess.run(
                 [
                     "luau-lsp", "analyze", "--platform", "standard",
-                    "--definitions", declarations, *examples,
+                    "--no-flags-enabled", "--flag=LuauSolverV2=true",
+                    "--definitions", f"@muna={declarations}", *examples,
                 ],
                 cwd=ROOT,
                 stdout=subprocess.PIPE,
