@@ -6,6 +6,17 @@ This guide applies to the private library. Follow the checks in [README.md](READ
 
 Read [the guide](docs/README.md) for a task map and [the library reference](README.md) for the supported profiles. Use the [public exports](src/lib.rs), [examples](examples) and [tests](tests) in the current checkout to verify behavior. The [design](docs/specs/muna.md), [plan](docs/specs/planes/2026-12-18-muna.md) and [evidence](docs/specs/evidencia/muna.md) preserve shared decisions, including work planned for the host. Keep operator guides in Spanish. Mark future hooks and untested integrations explicitly.
 
+## Model selection
+
+| Task | Model | Reasoning effort |
+|---|---|---|
+| Code implementation | The Codex model closest to Claude Sonnet | — |
+| Code review | GPT-6.2 Sol | `high` for focused changes, `xhigh` for complex changes |
+| Adversarial review | Claude Opus 5.5 | `high` for focused changes, `xhigh` for complex changes |
+| Research and deep analysis | Astra 6.3 | `xhigh` by default, `max` for unusually deep analysis or work that requires fine detail |
+
+Reserve Claude for adversarial reviews and use Opus 5.5 for that stage.
+
 ## Skills
 
 Choose the relevant skill for the task. Codex reads `.agents/skills`. Claude Code imports this file through `CLAUDE.md` and uses relative links in `.claude/skills`. Invoke a skill by name, for example `$muna-rules` in Codex or `/muna-rules` in Claude Code. If a checkout lacks symlink support, read the linked `SKILL.md` below directly.
