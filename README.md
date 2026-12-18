@@ -2,6 +2,8 @@
 
 Biblioteca independiente en Rust con `mlua 0.12.3` y Luau. M1 conserva la API 1 de kits. M2 agrega entradas separadas para comandos y reset. La biblioteca permite probar reglas sin PostgreSQL ni un servidor instalado. El adaptador de `mu-server` sigue pendiente.
 
+[Guía de MUna](docs/README.md) · [Especificación](docs/specs/muna.md) · [Plan](docs/specs/planes/2026-12-18-muna.md) · [Evidencia](docs/specs/evidencia/muna.md) · [Glosario](GLOSSARY.md)
+
 ## Probar los listeners
 
 Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example listeners`. El [anfitrión de ejemplo](examples/listeners.rs) presta un Dark Lord de nivel 400 con diez resets. `/lvl` informa el nivel, `/rr ahora` rechaza los argumentos y `/rr` propone el nivel 1, las bases de su clase y 3.300 puntos libres por 5.000.000 Zen. El saldo queda intacto.
