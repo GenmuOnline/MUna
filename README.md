@@ -13,6 +13,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 | Equipo inicial | [welcome](examples/welcome.luau) | `Module::prepare_kit` | `declarations` |
 | Comandos | [commands](examples/commands.luau) | `CommandRegistry::prepare`, `resolve` y `CommandRequest::execute` | `command_declarations` |
 | Filtro de traslado | [move](examples/move.luau) | `CommandRegistry::prepare_with_move`, `resolve` y `CommandRequest::execute_move` | `move_command_declarations` |
+| Precio de `/post` | [post_price](examples/post_price.luau) | `Module::validate_post_price` y `Module::post_price` | `post_price_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 
 Cada perfil tiene su propio archivo de tipos. Generá uno con las claves de la generación para el módulo que editás. La API de kits sigue limitada a `MUna.on_starter`. M2 agrega los siguientes perfiles en la biblioteca. El llamador elige uno por ejecución y suministra un plazo absoluto y un presupuesto de memoria por VM.
@@ -49,7 +50,22 @@ El filtro de traslado admite `allow()`, `deny(motivo)` y `reply(texto)`. `allow(
 
 El servidor debe comprobar la sesión y la autorización, resolver los argumentos a un destinatario y un destino canónicos y validar la celda según el perfil antes de invocar el filtro. Antes de aplicar un `Allow`, debe volver a comprobar la sesión, la autorización y el destino, y validar el saldo. El servidor debe confirmar el traslado y cualquier cobro juntos. Las pruebas de MUna ejercitan el filtro en memoria.
 
-### Reset
+### Precio de /post
+
+`MUna.on_post_price(function(post) … end)` registra una sola fórmula en su propio perfil. Durante la llamada, el ejemplo [post_price.luau](examples/post_price.luau) consulta estos campos de solo lectura.
+
+| Campo | Valor |
+| --- | --- |
+| `post.sender.level` | Nivel actual del remitente, suministrado como entero de 16 bits sin signo. |
+| `post.recent_posts` | Publicaciones aceptadas de ese personaje en ese mundo durante la ventana anterior a la solicitud. El servidor calcula el contador. |
+| `post.window_seconds` | Duración de la ventana en segundos. |
+| `post.max_zen` | Precio máximo en Zen que admite la configuración validada del mundo y su generación. |
+
+Los últimos tres campos usan enteros de 32 bits sin signo. La fórmula devuelve exactamente un entero entre cero y `post.max_zen`. Cero expresa un envío gratuito. Un retorno inválido, una excepción o un exceso del presupuesto devuelve un error de evaluación.
+
+El anfitrión usa `Module::validate_post_price` para comprobar el registro de una revisión candidata y `Module::post_price` con datos representativos para comprobar la fórmula. El servidor decide qué revisión publica, comprueba el nivel mínimo y el saldo y coordina el cobro con una sola entrega. Con precio fijo, el servidor omite la VM. La integración de la configuración, ventana, recarga, cobro y entrega queda pendiente en el servidor. [Contrato de publicación](docs/specs/muna.md#nivel-y-costo-de-post)
+
+## Reset
 
 `MUna.on_reset` acepta una sola función, local o anónima. El servidor debe invocar la misma política desde un comando autorizado o un NPC. Este listener termina sin devolver valores. `return reset:deny(motivo)` interrumpe la función y descarta el borrador. Una excepción, un vencimiento, un segundo ajuste del mismo tipo o un pedido posterior al rechazo también impiden publicar cambios.
 

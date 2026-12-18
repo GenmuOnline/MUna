@@ -1,6 +1,6 @@
 //! A type referenced by a listener signature can still be local to the
 //! definition file. Scripts need exported aliases to annotate callbacks.
-use muna::{command_declarations, declarations, reset_declarations};
+use muna::{command_declarations, declarations, post_price_declarations, reset_declarations};
 use std::collections::BTreeSet;
 
 fn assert_profile(profile: &str, hook: &str, names: &[&str]) {
@@ -73,5 +73,14 @@ fn starter_scripts_can_name_their_callback_types() {
             "Classes",
             "Items",
         ],
+    );
+}
+
+#[test]
+fn post_price_scripts_can_name_their_callback_types() {
+    assert_profile(
+        post_price_declarations(),
+        "post_price",
+        &["PostPriceSender", "PostPriceContext"],
     );
 }

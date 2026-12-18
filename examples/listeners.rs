@@ -1,6 +1,7 @@
 //! Run with cargo run --locked --example listeners. No network or database.
 use muna::{
-    Character, CommandConfig, CommandDecision, CommandRegistry, Limits, Module, Player, Stats,
+    Character, CommandConfig, CommandDecision, CommandRegistry, Limits, Module, Player,
+    PostPriceContext, Stats,
 };
 use std::time::{Duration, Instant};
 
@@ -61,6 +62,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             other => println!("{other:?}"),
         }
     }
+    let prices = Module::compile(
+        "post_price.luau",
+        include_str!("post_price.luau"),
+        limits.deadline,
+    )?;
+    prices.validate_post_price(limits)?;
+    let price = prices.post_price(
+        PostPriceContext {
+            sender_level: character.level,
+            recent_posts: 2,
+            window_seconds: 60,
+            max_zen: 50_000,
+        },
+        limits,
+    )?;
+    assert_eq!(price, 9_000);
+    println!("/post: {price} Zen");
     assert_eq!(character.zen, 8_000_000);
     Ok(())
 }
