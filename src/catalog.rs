@@ -1,6 +1,6 @@
 //! Typed views into one generation. All game calculations belong to the host.
 use crate::{
-    Module, StarterArgs,
+    Limits, Module, StarterArgs,
     values::{insert, number, plain, seal, text},
 };
 use mlua::{
@@ -86,6 +86,26 @@ impl UserData for Definition<'_> {
     }
 }
 
+/// The reverse table accepts only the exact handles minted for this call.
+pub(crate) fn items<'s, 'a>(
+    lua: &Lua,
+    scope: &'s Scope<'s, 'a>,
+    definitions: &'a [&'a dyn ItemDefinition],
+    limits: Limits,
+) -> Result<(Table, Table)> {
+    let items = lua.create_table()?;
+    let keys = lua.create_table()?;
+    for item in definitions {
+        limits.check()?;
+        let key = item.key();
+        let view = scope.create_userdata(Definition(*item))?;
+        insert(&items, key, view.clone())?;
+        keys.raw_set(view, key)?;
+    }
+    seal(lua, &items, "items")?;
+    Ok((items, keys))
+}
+
 impl Module {
     /// Prepare a private batch for one class with a host-supplied remaining copy budget.
     pub fn prepare_kit(
@@ -101,14 +121,15 @@ impl Module {
             let classes = classes(lua, scope, catalog.classes)?;
             let kit = lua.create_table()?;
             kit.set("class", classes.get::<mlua::AnyUserData>(class)?)?;
-            let items = lua.create_table()?;
-            let keys = lua.create_table()?;
-            for item in catalog.items {
-                let view = scope.create_userdata(Definition(*item))?;
-                insert(&items, item.key(), view.clone())?;
-                keys.raw_set(view, item.key())?;
-            }
-            seal(lua, &items, "items")?;
+            let (items, keys) = items(
+                lua,
+                scope,
+                catalog.items,
+                Limits {
+                    memory_bytes: memory,
+                    deadline,
+                },
+            )?;
             let receiver = kit.clone();
             let grants = &mut batch;
             kit.set(

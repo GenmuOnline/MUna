@@ -4,6 +4,8 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let classes = &["dark_lord", "fairy_elf"];
     let items = &["kris", "ring_of_warrior_40", "ring_of_warrior_80"];
+    let rewards = &["ancient", "weapons"];
+    let box_tables = &["festival"];
     let profile = match std::env::args().nth(1).as_deref() {
         Some("starter") => muna::declarations(classes, items),
         Some("commands") => muna::command_declarations(classes),
@@ -16,9 +18,11 @@ fn main() -> ExitCode {
             muna::chat_declarations(&profile)
         }
         Some("reset") => muna::reset_declarations(classes),
+        Some("rewards") => muna::reward_declarations(items, rewards),
+        Some("boxes") => muna::box_declarations(items, box_tables, &["festival"]),
         _ => {
             eprintln!(
-                "Usage: cargo run --example declarations -- <starter|commands|move|post-price|chat|reset>"
+                "Usage: cargo run --example declarations -- <starter|commands|move|post-price|chat|reset|rewards|boxes>"
             );
             return ExitCode::FAILURE;
         }

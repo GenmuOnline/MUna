@@ -374,7 +374,7 @@ Para los demás sistemas se mantiene la división del [diseño del servidor](htt
 
 ## Eventos y premios en MUna
 
-**Propuesta para la etapa de sistemas y eventos.** El administrador define la variante del evento en MUna y sus datos en la configuración del mundo. Rust ejecuta cada partida y protege el estado compartido. Esta sección describe un contrato futuro. El primer contrato sigue limitado a `on_starter`. Los ejemplos de `on_win` muestran la API recomendada para una versión posterior.
+**Estado de la biblioteca.** MUna permite probar el pedido de premio de `on_win` con datos sintéticos. La integración del evento, el sorteo y la entrega en el servidor siguen pendientes. El administrador define la variante del evento en MUna y sus datos en la configuración del mundo. Rust ejecuta cada partida y protege el estado compartido.
 
 ### Premiar al ganador
 
@@ -525,7 +525,7 @@ Para que una caja concreta de este segundo mundo use B, se escribe `mode = "grou
 
 ### Cómo conviven TOML y MUna
 
-**Recomendación.** La tabla TOML funciona por sí sola. Para dar más libertad al administrador, proponemos un módulo opcional por caja. En `MUna.on_box_open`, `box` describe el ejemplar del jugador, `items` expone el catálogo y `context` contiene solo datos autorizados por el evento. `loot` permite preparar el reparto de esa apertura. El script puede conservar la base, ajustar un valor o elegir otra tabla completa de esa caja.
+**Estado de la biblioteca.** MUna permite probar la propuesta de `on_box_open` con datos sintéticos. La tabla TOML funciona por sí sola. El módulo opcional por caja requiere el adaptador en el servidor. En `MUna.on_box_open`, `box` describe el ejemplar del jugador, `items` expone el catálogo y `context` contiene solo datos autorizados por el evento. `loot` permite preparar el reparto de esa apertura. El script puede conservar la base, ajustar un valor o elegir otra tabla completa de esa caja.
 
 En el mundo B, agregá `module = "kundun_event"` dentro de `[boxes.box_of_kundun_1]` y definí una variante independiente.
 

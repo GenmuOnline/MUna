@@ -2,12 +2,6 @@ export type CharacterClass = {
     read key: string,
 }
 
-export type ItemDefinition = {
-    read key: string,
-    read durability: number,
-    read required_strength: (self: ItemDefinition, level: number) -> number,
-}
-
 export type StarterOptions = {
     skill: number?,
     luck: number?,
