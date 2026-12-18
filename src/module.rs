@@ -43,7 +43,7 @@ impl std::error::Error for Error {}
 
 /// Compiled Luau source. No mutable script state survives a call to [Self::run].
 pub struct Module {
-    name: String,
+    pub(crate) name: String,
     code: Vec<u8>,
 }
 
@@ -103,7 +103,12 @@ impl Module {
     }
 
     fn register(&self, lua: &Lua) -> mlua::Result<Function> {
-        let env = environment(lua)?;
+        let env = environment(
+            lua,
+            "on_starter",
+            lua.create_function(register_starter)?,
+            None,
+        )?;
         let result = lua
             .load(self.code.as_slice())
             .set_name(format!("@{}", self.name))
@@ -172,10 +177,18 @@ fn state(memory_bytes: NonZeroUsize, deadline: Instant) -> mlua::Result<Lua> {
 
 const HOOK: &str = "muna.starter";
 
-fn environment(lua: &Lua) -> mlua::Result<Table> {
+fn environment(
+    lua: &Lua,
+    event: &str,
+    register: Function,
+    classes: Option<Table>,
+) -> mlua::Result<Table> {
     let env = lua.create_table()?;
     let api = lua.create_table()?;
-    api.set("on_starter", lua.create_function(register_starter)?)?;
+    api.set(event, register)?;
+    if let Some(classes) = classes {
+        env.set("classes", classes)?;
+    }
     api.set_readonly(true);
     env.set("MUna", api)?;
     for name in ["assert", "error", "ipairs"] {
@@ -211,5 +224,75 @@ fn no_values(values: MultiValue) -> mlua::Result<()> {
         Err(mlua::Error::runtime(
             "starter modules and callbacks must not return values",
         ))
+    }
+}
+
+/// Per-state budget and absolute deadline shared by all work in a preparation.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub memory_bytes: NonZeroUsize,
+    pub deadline: Instant,
+}
+
+/// A diagnostic owned by the host. No handle to a Lua value escapes.
+#[derive(Debug)]
+pub struct ListenerError {
+    pub module: String,
+    pub event: &'static str,
+    pub message: String,
+}
+impl fmt::Display for ListenerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ({}): {}", self.module, self.event, self.message)
+    }
+}
+impl std::error::Error for ListenerError {}
+
+impl Module {
+    pub(crate) fn evaluate<'a, T>(
+        &self,
+        event: &'static str,
+        keys: &[&'a str],
+        limits: Limits,
+        work: impl for<'s> FnOnce(&Lua, &'s Scope<'s, 'a>, Table) -> mlua::Result<T>,
+    ) -> Result<T, ListenerError> {
+        stage(&self.name, Phase::Load, limits.deadline, || {
+            let lua = state(limits.memory_bytes, limits.deadline)?;
+            lua.scope(|scope| {
+                let classes = crate::catalog::classes(&lua, scope, keys)?;
+                work(&lua, scope, classes)
+            })
+        })
+        .map_err(|e| ListenerError {
+            module: e.module,
+            event,
+            message: e.message,
+        })
+    }
+
+    /// Invalidate the registration function before invoking any callback.
+    pub(crate) fn load_listeners(
+        &self,
+        lua: &Lua,
+        event: &'static str,
+        classes: &Table,
+        mut register: impl FnMut(MultiValue) -> mlua::Result<()>,
+    ) -> mlua::Result<()> {
+        lua.scope(|loading| {
+            let registration = loading.create_function_mut(move |_, args| register(args))?;
+            let env = environment(lua, event, registration, Some(classes.clone()))?;
+            let result: MultiValue = lua
+                .load(self.code.as_slice())
+                .set_name(format!("@{}", self.name))
+                .set_mode(ChunkMode::Binary)
+                .set_environment(env)
+                .call(())?;
+            if !result.is_empty() {
+                return Err(mlua::Error::runtime(
+                    "listener modules must not return values",
+                ));
+            }
+            Ok(())
+        })
     }
 }
