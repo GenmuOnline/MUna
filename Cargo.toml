@@ -3,7 +3,7 @@ name = "muna"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
-description = "Scoped Luau starter rules for a Rust host"
+description = "Scoped Luau rules for a Rust host"
 publish = false
 
 [dependencies]

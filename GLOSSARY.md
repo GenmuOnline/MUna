@@ -27,3 +27,13 @@ Una persona que administra un mundo prepara el equipo inicial de los personajes.
 **Equipo inicial** o **kit** es el conjunto de objetos equipados y de mochila que le corresponde a una clase en la revisión activa. Una mochila vacía también es un resultado válido.
 
 **Casilla** es una ubicación. El ejemplar que hoy la ocupa puede ser distinto del que la ocupaba ayer.
+
+## Qué recibe un listener
+
+**Listener** es la función que el módulo registra para una clase de evento. El servidor decide qué perfil puede invocarla.
+
+**Personaje** agrupa los datos persistentes que el servidor presta para evaluar una regla. **Jugador** agrega la presencia actual en un mundo. La vista vence al terminar la llamada.
+
+**Alias** es un nombre alternativo para un comando. Todos sus nombres comparten las comprobaciones del nombre original.
+
+**Propuesta** reúne los cambios solicitados por una llamada válida. El servidor confirma el resultado una vez que lo valida. El listener puede rechazar la solicitud sin alterar al jugador.
