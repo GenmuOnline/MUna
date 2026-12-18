@@ -69,7 +69,7 @@ Para saber qué podés ejecutar hoy, usá la [referencia de la biblioteca](../RE
 
 ## Trabajar con agentes
 
-[AGENTS.md](../AGENTS.md#skills) reúne las instrucciones de las nueve skills. Abrí el repositorio de MUna y usá el nombre con `$` en Codex o con `/` en Claude Code. Por ejemplo, escribí `$muna-luau Revisá si este reset funciona con una elfa sin mando` o `/muna-luau Revisá si este reset funciona con una elfa sin mando`.
+[AGENTS.md](../AGENTS.md#skills) reúne las instrucciones de las diez skills. Abrí el repositorio de MUna y usá el nombre con `$` en Codex o con `/` en Claude Code. Por ejemplo, escribí `$muna-luau Revisá si este reset funciona con una elfa sin mando` o `/muna-luau Revisá si este reset funciona con una elfa sin mando`.
 
 | Skill | Ejemplo de pedido |
 |---|---|
@@ -80,4 +80,13 @@ Para saber qué podés ejecutar hoy, usá la [referencia de la biblioteca](../RE
 | [muna-luau-performance](../.agents/skills/muna-luau-performance/SKILL.md) | Medí por separado cuánto tardan el filtro de `/rr` y el cálculo del reset en la biblioteca. |
 | [muna-bindings](../.agents/skills/muna-bindings/SKILL.md) | Compará la misma clave de ítem en dos catálogos y revisá los tipos generados. |
 
-Para trabajar en Rust también están `rust-best-practices`, `rust-testing` y `rust-review`. Ambas herramientas leen las mismas guías. Si tu copia de Git no admite enlaces simbólicos, pedile al agente que lea `.agents/skills/<nombre>/SKILL.md` directamente. Consultá las [referencias y licencias](../.agents/skills/ORIGINS.md) antes de actualizar las skills.
+Para Rust, elegí la guía según la tarea.
+
+| Skill | Cuándo usarla |
+|---|---|
+| [rust-best-practices](../.agents/skills/rust-best-practices/SKILL.md) | Diseñar una interfaz o refactorizar el motor. |
+| [rust-testing](../.agents/skills/rust-testing/SKILL.md) | Reproducir un fallo desde la API pública. |
+| [rust-review](../.agents/skills/rust-review/SKILL.md) | Revisar un cambio y ordenar los hallazgos por impacto. |
+| [rust-async-patterns](../.agents/skills/rust-async-patterns/SKILL.md) | Revisar colas, cancelación y tareas de Tokio en la aplicación que llama a MUna. La biblioteca sigue siendo síncrona. |
+
+Codex y Claude Code leen las mismas guías. Si tu copia de Git no admite enlaces simbólicos, pedile al agente que lea `.agents/skills/<nombre>/SKILL.md` directamente. Consultá las [referencias y licencias](../.agents/skills/ORIGINS.md) antes de actualizar las skills.
