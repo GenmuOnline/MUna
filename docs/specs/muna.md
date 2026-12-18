@@ -160,7 +160,7 @@ Una propiedad como `kit.class` lee un dato. Un método como `items.kris:required
 | `items.kris` | Definición de la Kris en el catálogo de esa generación |
 | `items.kris.key` | Nombre estable de la definición |
 | `items.kris.durability` | Valor base de catálogo, previo a las bonificaciones del ejemplar |
-| `items.kris:required_strength(3)` | Fuerza requerida por una Kris +3 sin opciones. Usa `ItemDefinition::requirements` de Rust |
+| `items.kris:required_strength(3)` | Fuerza requerida por una Kris +3 sin opciones. MUna llama a `muna::ItemDefinition::required_strength(level: u8)`. El adaptador de MU Server usa `game::items::ItemDefinition::requirements` para el cálculo. Un error del anfitrión se devuelve a Luau |
 | `kit:add(item)` | Pide un ejemplar con los valores normales de la definición |
 | `kit:add(item, settings)` | Pide uno o más ejemplares con los valores de esta llamada |
 
@@ -677,7 +677,7 @@ MUna.on_command("reset", function(player, command)
 end)
 ```
 
-La versión con nombre tiene el mismo efecto. El editor puede usar las anotaciones de Luau para mostrar los miembros de los objetos dentro de una función declarada por separado.
+La versión con nombre tiene el mismo efecto. Con las declaraciones que exportan `Player` y `PlayerCommand`, el editor puede usar estas anotaciones para mostrar los miembros. El [perfil del editor](../README.md#elegir-el-perfil-del-editor) explica qué reconoce esta revisión.
 
 ```luau
 local function handle_reset(player: Player, command: PlayerCommand)
@@ -702,7 +702,7 @@ end)
 |---|---|
 | `player.level` | Lee el nivel actual del personaje de la sesión. La vista de jugador es de solo lectura y vence al salir de la función. |
 | `command.arguments` | Texto posterior al nombre, sin espacios exteriores. Es la cadena vacía si faltan argumentos. |
-| `return command:allow()` | Pide continuar con la operación asociada al comando por el servidor. Solo se admite si hay una operación habilitada para ese nombre. |
+| `return command:allow()` | El filtro de `reset` puede pedir que el servidor continúe con la operación, también cuando se invoca por un alias. Al ejecutar una solicitud nativa habilitada sin filtro, `CommandRequest::execute` devuelve `Allow`. |
 | `return command:deny(motivo)` | Rechaza la solicitud. Rust envía una sola vez al autor el mismo aviso superior de `Leaving in…` con el motivo. |
 | `return command:reply(texto)` | Responde al autor y termina la consulta. No inicia una operación de juego. |
 
