@@ -7,9 +7,10 @@ fn main() -> ExitCode {
     let profile = match std::env::args().nth(1).as_deref() {
         Some("starter") => muna::declarations(classes, items),
         Some("commands") => muna::command_declarations(classes),
+        Some("move") => muna::move_command_declarations(classes),
         Some("reset") => muna::reset_declarations(classes),
         _ => {
-            eprintln!("Usage: cargo run --example declarations -- <starter|commands|reset>");
+            eprintln!("Usage: cargo run --example declarations -- <starter|commands|move|reset>");
             return ExitCode::FAILURE;
         }
     };
