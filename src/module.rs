@@ -132,14 +132,24 @@ fn stage<T>(
         },
     };
     check_time(deadline).map_err(report)?;
-    let result = work();
-    check_time(deadline).map_err(report)?;
-    result.map_err(report)
+    let mut result = work().map_err(report);
+    if let Err(timeout) = check_time(deadline) {
+        let Err(original) = &mut result else {
+            return Err(report(timeout));
+        };
+        if !original.message.contains(TIME_LIMIT) {
+            original.message.push('\n');
+            original.message.push_str(TIME_LIMIT);
+        }
+    }
+    result
 }
+
+const TIME_LIMIT: &str = "preparation time limit exceeded";
 
 fn check_time(deadline: Instant) -> mlua::Result<()> {
     if Instant::now() >= deadline {
-        return Err(mlua::Error::runtime("preparation time limit exceeded"));
+        return Err(mlua::Error::runtime(TIME_LIMIT));
     }
     Ok(())
 }

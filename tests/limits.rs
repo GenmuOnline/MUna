@@ -1,5 +1,5 @@
 mod support;
-use muna::Module;
+use muna::{Module, Phase};
 use std::{
     num::NonZeroUsize,
     time::{Duration, Instant},
@@ -49,29 +49,28 @@ fn expired_budget_rejects_compilation_and_execution() {
 #[test]
 fn stops_expensive_modules() {
     for (code, reason) in [
-        ("while true do end", "time"),
+        ("while true do end", "time limit exceeded"),
         ("local x={} for i=1,1000000 do x[i]={i} end", "memory"),
     ] {
         for (src, phase) in [
-            (code.to_owned(), "load"),
-            (format!("MUna.on_starter(function() {code} end)"), "starter"),
+            (code.to_owned(), Phase::Load),
+            (
+                format!("MUna.on_starter(function() {code} end)"),
+                Phase::Starter,
+            ),
         ] {
             let m = Module::compile("costly.luau", &src, deadline()).unwrap();
-            let end = if reason == "time" {
+            let end = if reason == "time limit exceeded" {
                 Instant::now() + Duration::from_millis(150)
             } else {
                 deadline()
             };
-            let msg = m
+            let err = m
                 .run(NonZeroUsize::new(512 * 1024).unwrap(), end, empty)
-                .unwrap_err()
-                .to_string();
-            assert!(
-                msg.contains("costly.luau")
-                    && msg.contains(phase)
-                    && msg.to_lowercase().contains(reason),
-                "{msg}"
-            );
+                .unwrap_err();
+            assert_eq!(err.module, "costly.luau");
+            assert_eq!(err.phase, phase);
+            assert!(err.message.to_lowercase().contains(reason), "{err}");
         }
     }
     run("MUna.on_starter(function()end)").unwrap();
@@ -100,4 +99,32 @@ fn rejects_a_late_native_result() {
     let error = result.unwrap_err();
     assert_eq!(error.phase, muna::Phase::Starter);
     assert!(error.message.contains("time limit"));
+}
+
+#[test]
+fn a_late_native_error_keeps_its_location_and_reason() {
+    let module = Module::compile(
+        "kits.luau",
+        "MUna.on_starter(function(kit)\nkit:add()\nend)",
+        deadline(),
+    )
+    .unwrap();
+    let end = Instant::now() + Duration::from_millis(100);
+    let error = module
+        .run(memory(), end, |lua, scope| {
+            let args = empty(lua, scope)?;
+            args.kit.set(
+                "add",
+                scope.create_function(move |_, ()| -> muna::mlua::Result<()> {
+                    std::thread::sleep(end.saturating_duration_since(Instant::now()));
+                    Err(muna::mlua::Error::runtime("invalid level"))
+                })?,
+            )?;
+            Ok(args)
+        })
+        .unwrap_err();
+    assert_eq!(error.phase, muna::Phase::Starter);
+    for fragment in ["time limit exceeded", "kits.luau:2", "invalid level"] {
+        assert!(error.message.contains(fragment), "{error}");
+    }
 }
