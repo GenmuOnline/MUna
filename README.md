@@ -1,6 +1,46 @@
 # MUna
 
-Biblioteca privada en Rust para preparar equipos iniciales mediante Luau. El contrato de scripts tiene versión 1. El paquete usa `mlua 0.12.3` y todavía requiere un adaptador para integrarse con `mu-server`.
+Biblioteca independiente en Rust con `mlua 0.12.3` y Luau. M1 conserva la API 1 de kits. M2 agrega entradas separadas para comandos y reset. La biblioteca permite probar reglas sin PostgreSQL ni un servidor instalado. El adaptador de `mu-server` sigue pendiente.
+
+## Probar los listeners
+
+Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example listeners`. El [anfitrión de ejemplo](examples/listeners.rs) presta un Dark Lord de nivel 400 con diez resets. `/lvl` informa el nivel, `/rr ahora` rechaza los argumentos y `/rr` propone el nivel 1, las bases de su clase y 3.300 puntos libres por 5.000.000 Zen. El saldo queda intacto.
+
+| Perfil | Módulo de ejemplo | Entrada desde Rust | Declaraciones para el editor |
+|---|---|---|---|
+| Equipo inicial | [welcome](examples/welcome.luau) | `Module::prepare_kit` o `Module::run` | `declarations` |
+| Comandos | [commands](examples/commands.luau) | `CommandRegistry::prepare`, `resolve` y `CommandRequest::execute` | `command_declarations` |
+| Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
+
+Cada perfil tiene su propio archivo de tipos. Generá uno con las claves de la generación para el módulo que editás. La API de kits sigue limitada a `MUna.on_starter`. M2 agrega los siguientes perfiles en la biblioteca. El llamador elige uno por ejecución y suministra un plazo absoluto y un presupuesto de memoria por VM.
+
+### Jugador y personaje
+
+En M2, la vista `Player` expone los datos de `Character` y agrega el número del mundo. La función recibe `player.name`, `class`, `level`, `resets`, `zen`, `vip`, `unspent_points`, `stats` y `world`. La clase se compara por identidad con `classes.dark_lord`. El mando aparece como `player.stats.command` y es `nil` en una clase sin ese atributo. Los demás atributos son `strength`, `agility`, `vitality` y `energy`. Todos son de lectura. La biblioteca presta estas vistas durante la llamada. Vencen también si la regla falla.
+
+### Comandos y alias
+
+Cada módulo registra una o más funciones con `MUna.on_command(nombre, función)` o `MUna.on_command(nombre, { aliases = { "rr" } }, función)`. El nombre se escribe sin barra, espacios ni caracteres de control. Las mayúsculas ASCII se normalizan al comparar el primer término completo. `command.arguments` conserva los espacios interiores y las mayúsculas. El adaptador entrega los alias efectivos de cada mundo mediante `CommandConfig`. Omitir una entrada hereda la lista del módulo, indicarla la reemplaza y pasar una lista vacía la quita. La biblioteca recibe datos tipados. Leer y validar TOML pertenece al servidor.
+
+El anfitrión declara nombres administrativos reservados y comandos desactivados, incluidos los nativos `reset` y `post` cuando corresponda. El registro rechaza duplicados y alias encadenados. `post` conserva su propia ruta. Prepará un registro nuevo antes de sustituir el activo. Si falla, conservá el anterior. Cada solicitud usa una VM nueva y vuelve a comprobar los registros del módulo.
+
+1. Resolvé la línea con `resolve`. Revisá la sesión, los permisos y la frecuencia usando `request.name()` antes de ejecutar.
+2. Una consulta puede devolver `command:reply(texto)` o `command:deny(motivo)`. El filtro de `reset` puede devolver `command:allow()`. Se exige exactamente una decisión propia y mensajes UTF-8 no vacíos sin NUL.
+3. `Allow` permite continuar con las comprobaciones del servidor. Una operación nativa sin filtro también devuelve `Allow`. El servidor conserva la responsabilidad por límites del cliente, cobro y confirmación única.
+
+### Reset
+
+`MUna.on_reset` acepta una sola función, local o anónima. El servidor debe invocar la misma política desde un comando autorizado o un NPC. Este listener termina sin devolver valores. `return reset:deny(motivo)` interrumpe la función y descarta el borrador. Una excepción, un vencimiento, un segundo ajuste del mismo tipo o un pedido posterior al rechazo también impiden publicar cambios.
+
+| Método de M2 | Resultado propuesto |
+|---|---|
+| `set_level(n)` | Nivel de 1 a 65.535. Obligatorio para aceptar. |
+| `set_cost(n)` | Zen a cobrar. Por defecto, cero. |
+| `restore_base_stats()` | Restaurar las bases de la clase. Al omitirlo se conservan los atributos. |
+| `set_points(n)` o `add_points(n)` | Reemplazar el saldo de puntos libres o sumar. Omitir ambos conserva el saldo. |
+| `move_to_town()` | Traslado al pueblo dentro del juego. Al omitirlo se conserva la celda. |
+
+Costo y puntos usan enteros de 0 a 4.294.967.295 en la interfaz. Los límites efectivos dependen del mundo y del perfil. El servidor debe comprobar versión, sesión, precio, saldo, topes, equipo y desbordamiento de sumas antes de confirmar todo junto. M2 no accede a la base ni envía mensajes. El consumo de ítems, el ajuste individual de atributos y los listeners de chat, premios y cajas requieren contratos posteriores.
 
 ## Una regla de bienvenida
 
@@ -15,9 +55,13 @@ MUna.on_starter(function(kit, items, classes)
 end)
 ```
 
-Un módulo registra exactamente una función al cargarse. Puede omitir argumentos finales. El módulo y la función terminan sin devolver valores, incluso un `return nil` se rechaza. Una regla que no llama a `add` aporta cero pedidos.
+Un módulo de kits registra exactamente una función al cargarse. Puede omitir argumentos finales. El módulo y la función terminan sin devolver valores, incluso un `return nil` se rechaza. Una regla que no llama a `add` aporta cero pedidos.
 
-## Contrato que debe ofrecer el adaptador
+## Contrato de kits
+
+`Module::prepare_kit` recibe un `Catalog` con nombres de clase y definiciones que implementan `ItemDefinition`. La durabilidad base usa un byte. La consulta de fuerza delega el cálculo al anfitrión y recibe el nivel como entero de 0 a 255. El resultado es una lista privada de `StarterGrant`. Ante un error se descarta entera. El anfitrión indica cuántas copias quedan para la clase y descuenta las que acepte antes de evaluar el módulo siguiente. La entrada original `Module::run` permite prestar vistas propias mediante `StarterArgs`.
+
+### Contrato que debe ofrecer el adaptador
 
 | Miembro | Significado |
 |---|---|
@@ -27,7 +71,7 @@ Un módulo registra exactamente una función al cargarse. Puede omitir argumento
 | `items.kris:required_strength(3)` | Fuerza necesaria para esa mejora sin opciones, calculada por el servidor. |
 | `kit:add(item, settings?)` | Propone ejemplares de una definición prestada. El adaptador registra una copia de los ajustes por llamada. |
 
-Los ajustes opcionales son `level` (0), `durability` (máximo válido), `count` (1), `slot` (primer lugar libre) y `options` (ninguna). Una casilla explícita requiere una sola copia. El adaptador valida tipos, enteros, cantidades, claves de opciones y límites de la generación. Mantiene las propuestas en privado hasta que todas las clases pasen la validación.
+Los ajustes opcionales son `level` (0), `durability` (máximo válido), `count` (1), `slot` (primer lugar libre) y `options` (ninguna). Una casilla explícita requiere una sola copia. La ruta tipada exige enteros de 0 a 255 en estos campos y grados, con cantidad mínima 1. El adaptador valida opciones y límites efectivos de la generación. Mantiene las propuestas en privado hasta que todas las clases pasen la validación.
 
 ## Uso desde Rust
 
@@ -41,9 +85,9 @@ Los ajustes opcionales son `level` (0), `durability` (máximo válido), `count` 
 
 ## Aislamiento y límites
 
-Cada ejecución crea una VM nueva con `MUna.on_starter`, `assert`, `error` e `ipairs`. La carga y la llamada comparten el límite de memoria de esa VM y el plazo de la revisión. El compilador, los archivos y las reservas del anfitrión quedan fuera del límite de la VM. La interrupción es cooperativa. Una operación nativa puede terminar tarde y en ese caso se rechaza la propuesta.
+Cada ejecución crea una VM nueva con el listener elegido para su perfil, `assert`, `error` e `ipairs`. La carga y la llamada comparten el límite de memoria de esa VM y el plazo de la revisión. El compilador, los archivos y las reservas del anfitrión quedan fuera del límite de la VM. La interrupción es cooperativa. Una operación nativa puede terminar tarde y en ese caso se rechaza la propuesta.
 
-Las reglas son de operadores de confianza. El aislamiento limita errores accidentales. Ejecutar código hostil requeriría otras medidas, incluido aislamiento de proceso. La API de esta versión se limita a kits iniciales.
+Las reglas son de operadores de confianza. El aislamiento limita errores accidentales. Ejecutar código hostil requeriría otras medidas, incluido aislamiento de proceso.
 
 ## Verificación
 
