@@ -10,3 +10,7 @@ pub use starter::{StarterArgs, declarations};
 
 /// Version of the script contract, independent of the crate version.
 pub const API: u8 = 1;
+
+mod catalog;
+mod values;
+pub use catalog::{Catalog, ItemDefinition, StarterGrant};
