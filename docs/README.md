@@ -44,3 +44,14 @@ Los tres documentos de `specs/` conservan el diseño compartido en [mu-server #1
 El [chat y el precio de las publicaciones](specs/muna.md#colores-del-chat-por-generación), los [premios de eventos](specs/muna.md#eventos-y-premios-en-muna) y las [cajas](specs/muna.md#probabilidades-de-las-cajas-por-servidor) siguen en diseño. Sus ejemplos describen contratos futuros.
 
 Para saber qué podés ejecutar hoy, usá la [referencia de la biblioteca](../README.md) y las [pruebas de esta revisión](../tests). Una decisión nueva sobre el contrato se documenta aquí. Los cambios en configuración del servidor, persistencia o protocolo corresponden al plan de integración en MU Server.
+
+## Trabajar con agentes
+
+[AGENTS.md](../AGENTS.md#skills) reúne las instrucciones para Codex y Claude Code. Las cinco skills están en el repositorio y comparten una sola copia. Abrí la carpeta de MUna en la rama que las contiene.
+
+| Objetivo | Ejemplo en Codex | Ejemplo en Claude Code |
+|---|---|---|
+| Probar una regla | `$muna-rules Probá un reset que conserve los atributos y sume 300 puntos libres.` | `/muna-rules Probá un reset que conserve los atributos y sume 300 puntos libres.` |
+| Revisar una propiedad | `$muna-bindings Verificá player.stats.command para una clase sin mando.` | `/muna-bindings Verificá player.stats.command para una clase sin mando.` |
+
+También podés usar `rust-best-practices`, `rust-testing` y `rust-review` con el mismo prefijo. Si tu copia de Git no admite enlaces simbólicos, pedile al agente que lea el archivo `.agents/skills/<nombre>/SKILL.md` directamente. La [procedencia de las skills](../.agents/skills/ORIGINS.md) incluye las licencias de las tres guías de Rust.

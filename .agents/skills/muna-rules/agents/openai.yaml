@@ -1,0 +1,4 @@
+interface:
+  display_name: "MUna Luau rules"
+  short_description: "Write and test kits, commands, aliases and resets"
+  default_prompt: "Use $muna-rules to design and verify a Luau policy for the active MUna profile."
