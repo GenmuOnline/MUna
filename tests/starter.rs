@@ -183,3 +183,70 @@ fn declares_the_starter_arguments() {
     assert!(!declarations(&["fairy_elf"], &["short_sword"]).contains("kris:"));
     assert!(a.contains("kit: StarterKit, items: Items, classes: Classes"));
 }
+
+#[test]
+fn catalog_keys_cannot_change_the_declarations() {
+    let keys = [
+        "end",
+        "read",
+        "kris",
+        "kris",
+        "x\"\n} type Bad = {",
+        "back\\slash",
+        "a\0b",
+    ];
+    let types = declarations(&[], &keys);
+    assert_eq!(types.matches("kris: ItemDefinition").count(), 1);
+    assert!(types.contains(r#"["end"]: ItemDefinition"#));
+    assert!(!types.contains('\0') && !types.contains("\n} type Bad"));
+    // Regular Luau source accepts the same type expressions as a definition file.
+    let source = types.replace("declare MUna:", "local MUna:");
+    Module::compile("editor.luau", &source, deadline()).unwrap();
+}
+
+#[test]
+fn borrowed_objects_and_the_method_expire_even_after_an_error() {
+    let class = Definition("dark_lord");
+    let item = Definition("kris");
+    for (outcome, succeeds) in [("", true), ("error('cancel')", false)] {
+        let source = format!(
+            "MUna.on_starter(function(kit, items, classes)
+                assert(kit.class == classes.dark_lord)
+                kit:add(items.kris)
+                {outcome}
+             end)"
+        );
+        let module = Module::compile("lifetime.luau", &source, deadline()).unwrap();
+        let mut retained = None;
+        let result = module.run(memory(), deadline(), |lua, scope| {
+            let args = support::empty(lua, scope)?;
+            let class = scope.create_any_userdata_ref(&class)?;
+            let definition = scope.create_any_userdata_ref(&item)?;
+            let add = scope.create_function(|_, ()| Ok(()))?;
+            args.classes.set("dark_lord", class.clone())?;
+            args.kit.set("class", class.clone())?;
+            args.items.set("kris", definition.clone())?;
+            args.kit.set("add", add.clone())?;
+            // Keep a host handle to prove invalidation without relying on VM teardown.
+            retained = Some((lua.clone(), class, definition, add));
+            Ok(args)
+        });
+        assert_eq!(result.is_ok(), succeeds, "{result:?}");
+        let (_lua, class, definition, add) = retained.unwrap();
+        for reference in [class, definition] {
+            assert!(reference.borrow_scoped::<Definition, _>(|d| d.0).is_err());
+        }
+        assert!(add.call::<()>(()).is_err());
+    }
+}
+
+#[test]
+fn a_late_failure_discards_the_private_proposal() {
+    let source = "MUna.on_starter(function(kit, items)
+        kit:add(items.ring_of_warrior_80)
+        error('cancel after add')
+    end)";
+    let module = Module::compile("cancel.luau", source, deadline()).unwrap();
+    let error = prepare(&module, true).unwrap_err();
+    assert!(error.message.contains("cancel after add"));
+}

@@ -1,0 +1,198 @@
+use std::{fmt, num::NonZeroUsize, time::Instant};
+
+use mlua::{
+    Function, Lua, LuaOptions, MultiValue, Scope, StdLib, Table, Value, VmState,
+    chunk::{ChunkMode, Compiler},
+};
+
+use crate::StarterArgs;
+
+/// Stage of an evaluation that failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// Turning text into private bytecode.
+    Compile,
+    /// Creating the VM and registering the module's hook.
+    Load,
+    /// Lending host values and invoking the registered function.
+    Starter,
+}
+
+/// An owned diagnostic which does not keep the VM or the host views alive.
+#[derive(Debug)]
+pub struct Error {
+    /// The source name supplied to [Module::compile].
+    pub module: String,
+    /// Stage that rejected the candidate.
+    pub phase: Phase,
+    /// Luau or adapter diagnostic, including the source line when available.
+    pub message: String,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let phase = match self.phase {
+            Phase::Compile => "compile",
+            Phase::Load => "load",
+            Phase::Starter => "starter",
+        };
+        write!(f, "{} ({phase}): {}", self.module, self.message)
+    }
+}
+impl std::error::Error for Error {}
+
+/// Compiled Luau source. No mutable script state survives a call to [Self::run].
+pub struct Module {
+    name: String,
+    code: Vec<u8>,
+}
+
+impl Module {
+    /// Compile trusted-size source text against the host's absolute preparation deadline.
+    pub fn compile(name: &str, source: &str, deadline: Instant) -> Result<Self, Error> {
+        let code = stage(name, Phase::Compile, deadline, || {
+            if name.is_empty() || name.contains('\0') {
+                return Err(mlua::Error::runtime(
+                    "a nonempty source name without NUL is required",
+                ));
+            }
+            Compiler::new().compile(source)
+        })?;
+        Ok(Self {
+            name: name.to_owned(),
+            code,
+        })
+    }
+
+    /// Run the module for a single class. Discard pending host requests on any error.
+    ///
+    /// The adapter runs only after successful registration. It must lend read-only
+    /// catalog members and keep its pending requests private until validation.
+    pub fn run<'env>(
+        &self,
+        memory_bytes: NonZeroUsize,
+        deadline: Instant,
+        bind: impl for<'s> FnOnce(&Lua, &'s Scope<'s, 'env>) -> mlua::Result<StarterArgs>,
+    ) -> Result<(), Error> {
+        let (lua, hook) = stage(&self.name, Phase::Load, deadline, || {
+            let lua = state(memory_bytes, deadline)?;
+            let hook = self.register(&lua)?;
+            Ok((lua, hook))
+        })?;
+        stage(&self.name, Phase::Starter, deadline, || {
+            lua.scope(|scope| {
+                let StarterArgs {
+                    kit,
+                    items,
+                    classes,
+                } = bind(&lua, scope)?;
+                check_time(deadline)?;
+                for table in [&kit, &items, &classes] {
+                    table.set_readonly(true);
+                }
+                no_values(hook.call((kit, items, classes))?)
+            })
+        })
+    }
+
+    fn register(&self, lua: &Lua) -> mlua::Result<Function> {
+        let env = environment(lua)?;
+        let result = lua
+            .load(self.code.as_slice())
+            .set_name(format!("@{}", self.name))
+            .set_mode(ChunkMode::Binary)
+            .set_environment(env)
+            .call(())?;
+        no_values(result)?;
+        lua.named_registry_value::<Option<Function>>(HOOK)?
+            .ok_or_else(|| mlua::Error::runtime("expected one MUna.on_starter function"))
+    }
+}
+
+fn stage<T>(
+    name: &str,
+    phase: Phase,
+    deadline: Instant,
+    work: impl FnOnce() -> mlua::Result<T>,
+) -> Result<T, Error> {
+    let report = |err: mlua::Error| Error {
+        module: name.to_owned(),
+        phase,
+        message: match err {
+            // The standalone compiler reports a line without the source name.
+            mlua::Error::SyntaxError { message, .. } => format!("{name}:{message}"),
+            other => other.to_string(),
+        },
+    };
+    check_time(deadline).map_err(report)?;
+    let result = work();
+    check_time(deadline).map_err(report)?;
+    result.map_err(report)
+}
+
+fn check_time(deadline: Instant) -> mlua::Result<()> {
+    if Instant::now() >= deadline {
+        return Err(mlua::Error::runtime("preparation time limit exceeded"));
+    }
+    Ok(())
+}
+
+fn state(memory_bytes: NonZeroUsize, deadline: Instant) -> mlua::Result<Lua> {
+    let lua = Lua::new_with(StdLib::NONE, LuaOptions::default())?;
+    if lua.used_memory() >= memory_bytes.get() {
+        return Err(mlua::Error::runtime(
+            "memory budget is too small for a Luau state",
+        ));
+    }
+    lua.set_memory_limit(memory_bytes.get())?;
+    lua.set_interrupt(move |_| {
+        check_time(deadline)?;
+        Ok(VmState::Continue)
+    });
+    lua.sandbox(true)?;
+    Ok(lua)
+}
+
+const HOOK: &str = "muna.starter";
+
+fn environment(lua: &Lua) -> mlua::Result<Table> {
+    let env = lua.create_table()?;
+    let api = lua.create_table()?;
+    api.set("on_starter", lua.create_function(register_starter)?)?;
+    api.set_readonly(true);
+    env.set("MUna", api)?;
+    for name in ["assert", "error", "ipairs"] {
+        env.set(name, lua.globals().get::<Function>(name)?)?;
+    }
+    env.set_readonly(true);
+    Ok(env)
+}
+
+fn register_starter(lua: &Lua, args: MultiValue) -> mlua::Result<()> {
+    let mut values = args.into_iter();
+    let (Some(Value::Function(callback)), None) = (values.next(), values.next()) else {
+        return Err(mlua::Error::runtime(
+            "MUna.on_starter expects exactly one function",
+        ));
+    };
+    // Keep the registration occupied through the callback to reject late registrations.
+    if lua
+        .named_registry_value::<Option<Function>>(HOOK)?
+        .is_some()
+    {
+        return Err(mlua::Error::runtime(
+            "MUna.on_starter can only register once during load",
+        ));
+    }
+    lua.set_named_registry_value(HOOK, callback)
+}
+
+fn no_values(values: MultiValue) -> mlua::Result<()> {
+    if values.is_empty() {
+        Ok(())
+    } else {
+        Err(mlua::Error::runtime(
+            "starter modules and callbacks must not return values",
+        ))
+    }
+}

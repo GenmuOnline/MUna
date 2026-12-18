@@ -76,3 +76,28 @@ fn stops_expensive_modules() {
     }
     run("MUna.on_starter(function()end)").unwrap();
 }
+
+#[test]
+fn rejects_a_late_native_result() {
+    let module = Module::compile(
+        "slow.luau",
+        "MUna.on_starter(function(kit) kit:add() end)",
+        deadline(),
+    )
+    .unwrap();
+    let end = Instant::now() + Duration::from_millis(100);
+    let result = module.run(memory(), end, |lua, scope| {
+        let args = empty(lua, scope)?;
+        args.kit.set(
+            "add",
+            scope.create_function(move |_, ()| {
+                std::thread::sleep(end.saturating_duration_since(Instant::now()));
+                Ok(())
+            })?,
+        )?;
+        Ok(args)
+    });
+    let error = result.unwrap_err();
+    assert_eq!(error.phase, muna::Phase::Starter);
+    assert!(error.message.contains("time limit"));
+}

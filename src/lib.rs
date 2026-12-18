@@ -1,1 +1,12 @@
+//! MUna's first contract evaluates one starter rule per class in a fresh Luau state.
+//! The host owns the catalog, validates proposed grants and publishes complete revisions.
 
+mod module;
+mod starter;
+
+pub use mlua;
+pub use module::{Error, Module, Phase};
+pub use starter::{StarterArgs, declarations};
+
+/// Version of the script contract, independent of the crate version.
+pub const API: u8 = 1;
