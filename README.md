@@ -59,7 +59,7 @@ Un módulo de kits registra exactamente una función al cargarse. Puede omitir a
 
 ## Contrato de kits
 
-`Module::prepare_kit` recibe un `Catalog` con nombres de clase y definiciones que implementan `ItemDefinition`. La durabilidad base usa un byte. La consulta de fuerza delega el cálculo al anfitrión y recibe el nivel como entero de 0 a 255. El resultado es una lista privada de `StarterGrant`. Ante un error se descarta entera. El anfitrión indica cuántas copias quedan para la clase y descuenta las que acepte antes de evaluar el módulo siguiente. La entrada original `Module::run` permite prestar vistas propias mediante `StarterArgs`.
+`Module::prepare_kit` recibe un `Catalog` con nombres de clase y definiciones que implementan `ItemDefinition`. La durabilidad base usa un byte. La consulta de fuerza delega el cálculo al anfitrión y recibe el nivel como entero de 0 a 255. El resultado es una lista privada de `StarterGrant` con la línea de cada llamada a `kit:add`. Ante un error se descarta entera. El anfitrión indica cuántas copias quedan para la clase y descuenta las que acepte antes de evaluar el módulo siguiente. La entrada original `Module::run` permite prestar vistas propias mediante `StarterArgs`.
 
 ### Contrato que debe ofrecer el adaptador
 

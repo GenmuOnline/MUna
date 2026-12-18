@@ -106,3 +106,13 @@ fn rejects_forged_views_typos_and_invalid_settings() {
         );
     }
 }
+
+#[test]
+fn grants_keep_the_luau_line_for_host_diagnostics() {
+    let grants = run(
+        "kit:add(items.kris)\nlocal function extra()\nkit:add(items.kris)\nend\nextra()",
+        2,
+    )
+    .unwrap();
+    assert_eq!((grants[0].line, grants[1].line), (2, 4));
+}

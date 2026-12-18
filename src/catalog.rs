@@ -29,6 +29,8 @@ pub struct Catalog<'a> {
 /// An owned request. Validate against the generation and inventory before use.
 #[derive(Debug, PartialEq, Eq)]
 pub struct StarterGrant {
+    /// One-based call site, for placement errors reported later by the host.
+    pub line: usize,
     pub item: String,
     pub level: u8,
     pub durability: Option<u8>,
@@ -110,7 +112,7 @@ impl Module {
             let grants = &mut batch;
             kit.set(
                 "add",
-                scope.create_function_mut(move |_, mut args: MultiValue| {
+                scope.create_function_mut(move |lua, mut args: MultiValue| {
                     let [Value::Table(this), Value::UserData(item), rest @ ..] =
                         args.make_contiguous()
                     else {
@@ -122,7 +124,11 @@ impl Module {
                     let key = keys.raw_get::<Option<String>>(&*item)?.ok_or_else(|| {
                         Error::runtime("expected a definition of this generation")
                     })?;
-                    let grant = StarterGrant::parse(key, rest.first())?;
+                    let line = lua
+                        .inspect_stack(1, |frame| frame.current_line())
+                        .flatten()
+                        .ok_or_else(|| Error::runtime("missing kit:add call site"))?;
+                    let grant = StarterGrant::parse(key, line, rest.first())?;
                     remaining = remaining
                         .checked_sub(usize::from(grant.count.get()))
                         .ok_or_else(|| Error::runtime("starter copy limit exceeded"))?;
@@ -142,8 +148,9 @@ impl Module {
 }
 
 impl StarterGrant {
-    fn parse(item: String, settings: Option<&Value>) -> Result<Self> {
+    fn parse(item: String, line: usize, settings: Option<&Value>) -> Result<Self> {
         let mut grant = Self {
+            line,
             item,
             level: 0,
             durability: None,
