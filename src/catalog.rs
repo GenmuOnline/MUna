@@ -54,10 +54,11 @@ impl UserData for Class<'_> {
 pub(crate) fn classes<'s, 'a>(
     lua: &Lua,
     scope: &'s Scope<'s, 'a>,
-    keys: &[&'a str],
+    keys: &'a [impl AsRef<str>],
 ) -> Result<Table> {
     let t = lua.create_table()?;
     for key in keys {
+        let key = key.as_ref();
         insert(&t, key, scope.create_userdata(Class(key))?)?;
     }
     seal(lua, &t, "classes")?;
