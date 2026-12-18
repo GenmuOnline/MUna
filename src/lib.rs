@@ -21,3 +21,5 @@ mod commands;
 pub use commands::{
     CommandConfig, CommandDecision, CommandRegistry, CommandRequest, command_declarations,
 };
+mod reset;
+pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};
