@@ -1,0 +1,29 @@
+# Vocabulario de MUna
+
+Una persona que administra un mundo prepara el equipo inicial de los personajes. Estos términos distinguen lo que configura de lo que ya existe en el juego.
+
+## Dónde se aplica una regla
+
+**Generación** reúne el catálogo, las clases, las reglas de cálculo y los módulos disponibles para una familia de contenido.
+
+**Perfil de protocolo** define cómo se representa el contenido ante un cliente. Una generación debe contar con un perfil compatible.
+
+**Mundo** es el servidor que elige una generación y activa sus propios módulos. Dos mundos pueden compartir generación y dar equipos distintos.
+
+**Módulo** es una unidad de reglas que el administrador puede incluir o retirar de un mundo por nombre.
+
+**Revisión** identifica una configuración concreta de un mundo. Una revisión que se está probando es candidata. La que rige las altas es la activa.
+
+## Qué recibe un personaje
+
+**Clase** es un tipo de personaje de la generación, como Dark Lord o Fairy Elf. Un personaje individual pertenece a una clase.
+
+**Definición** describe un tipo de ítem del catálogo. Dos personajes pueden recibir objetos de la misma definición.
+
+**Ejemplar** es un objeto individual con identidad y propiedades propias. Cambiarlo de casilla conserva su identidad.
+
+**Entrega** indica qué definición, cantidad y propiedades se piden para una clase. Se concreta al crear el personaje.
+
+**Equipo inicial** o **kit** es el conjunto de objetos equipados y de mochila que le corresponde a una clase en la revisión activa. Una mochila vacía también es un resultado válido.
+
+**Casilla** es una ubicación. El ejemplar que hoy la ocupa puede ser distinto del que la ocupaba ayer.
