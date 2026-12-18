@@ -152,7 +152,7 @@ fn stage<T>(
     result
 }
 
-const TIME_LIMIT: &str = "preparation time limit exceeded";
+const TIME_LIMIT: &str = "time limit exceeded";
 
 fn check_time(deadline: Instant) -> mlua::Result<()> {
     if Instant::now() >= deadline {
