@@ -1,5 +1,6 @@
 mod world;
 use muna::{CommandConfig, CommandDecision::*, CommandRegistry, command_declarations};
+use std::sync::Arc;
 use world::*;
 
 #[test]
@@ -53,6 +54,51 @@ fn separate_worlds_resolve_before_authorization() {
     .unwrap();
     assert!(disabled.resolve("/rr").is_none() && disabled.resolve("/reset").is_none());
 }
+#[test]
+fn locally_staged_revisions_can_replace_the_active_registry() {
+    fn stage(alias: &str, revision: &str) -> Result<CommandRegistry, muna::ListenerError> {
+        let source = format!(
+            "MUna.on_command('info', function(p, c) \
+             return c:reply(p.class.key .. ' {revision} ' .. c.arguments) end)"
+        );
+        let module = compile(&source);
+        let class_key = String::from("dark_lord");
+        let classes = [class_key.as_str()];
+        CommandRegistry::prepare(
+            &[&module],
+            &classes,
+            CommandConfig {
+                aliases: &[("info", &[alias])],
+                ..Default::default()
+            },
+            limits(),
+        )
+    }
+
+    let mut active = Arc::new(stage("old", "first").unwrap());
+    let first = Arc::clone(&active);
+    let outstanding = first.resolve("/old pending").unwrap();
+    assert_eq!(outstanding.name(), "info");
+
+    active = Arc::new(stage("new", "second").unwrap());
+    assert!(active.resolve("/old").is_none());
+    assert_eq!(
+        outstanding.execute(online(&hero()), limits()).unwrap(),
+        Reply("dark_lord first pending".into())
+    );
+
+    match stage("post", "rejected") {
+        Ok(candidate) => active = Arc::new(candidate),
+        Err(err) => assert!(err.message.contains("duplicate post"), "{err}"),
+    }
+    let request = active.resolve("/new current").unwrap();
+    assert_eq!(request.name(), "info");
+    assert_eq!(
+        request.execute(online(&hero()), limits()).unwrap(),
+        Reply("dark_lord second current".into())
+    );
+}
+
 #[test]
 fn validates_effective_names_across_modules() {
     let m = compile(include_str!("../examples/commands.luau"));
@@ -178,12 +224,36 @@ fn native_routes_and_empty_worlds_honor_deadlines() {
     let mut expired = limits();
     expired.deadline = std::time::Instant::now();
     assert!(CommandRegistry::prepare(&[], CLASSES, Default::default(), expired).is_err());
+    let err = registry
+        .resolve("/post text")
+        .unwrap()
+        .execute(online(&hero()), expired)
+        .unwrap_err();
+    assert_eq!(err.module, "world");
+    assert_eq!(err.event, "execute command");
     assert!(
-        registry
-            .resolve("/post text")
-            .unwrap()
-            .execute(online(&hero()), expired)
-            .is_err()
+        err.message.contains("execution time limit exceeded"),
+        "{err}"
+    );
+}
+
+#[test]
+fn expired_scripted_requests_report_the_module_and_execution_phase() {
+    let module = compile(include_str!("../examples/commands.luau"));
+    let registry =
+        CommandRegistry::prepare(&[&module], CLASSES, Default::default(), limits()).unwrap();
+    let mut expired = limits();
+    expired.deadline = std::time::Instant::now();
+    let err = registry
+        .resolve("/lvl")
+        .unwrap()
+        .execute(online(&hero()), expired)
+        .unwrap_err();
+    assert_eq!(err.module, "test.luau");
+    assert_eq!(err.event, "execute command");
+    assert!(
+        err.message.contains("execution time limit exceeded"),
+        "{err}"
     );
 }
 

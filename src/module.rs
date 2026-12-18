@@ -1,4 +1,4 @@
-use std::{fmt, num::NonZeroUsize, time::Instant};
+use std::{fmt, num::NonZeroUsize, sync::Arc, time::Instant};
 
 use mlua::{
     Function, Lua, LuaOptions, MultiValue, Scope, StdLib, Table, Value, VmState,
@@ -41,10 +41,12 @@ impl fmt::Display for Error {
 }
 impl std::error::Error for Error {}
 
-/// Compiled Luau source. No mutable script state survives a call to [Self::run].
+/// Compiled Luau source with shared bytecode. No mutable script state survives
+/// a call to [Self::run].
+#[derive(Clone)]
 pub struct Module {
     pub(crate) name: String,
-    code: Vec<u8>,
+    code: Arc<[u8]>,
 }
 
 impl Module {
@@ -63,7 +65,7 @@ impl Module {
                     "{name}:{line}: NUL in source"
                 )));
             }
-            Compiler::new().compile(source)
+            Compiler::new().compile(source).map(Arc::from)
         })?;
         Ok(Self {
             name: name.to_owned(),
@@ -110,7 +112,7 @@ impl Module {
             None,
         )?;
         let result = lua
-            .load(self.code.as_slice())
+            .load(self.code.as_ref())
             .set_name(format!("@{}", self.name))
             .set_mode(ChunkMode::Binary)
             .set_environment(env)
@@ -258,7 +260,7 @@ impl Module {
     pub(crate) fn evaluate<'a, T>(
         &self,
         event: &'static str,
-        keys: &[&'a str],
+        keys: &'a [impl AsRef<str>],
         limits: Limits,
         work: impl for<'s> FnOnce(&Lua, &'s Scope<'s, 'a>, Table) -> mlua::Result<T>,
     ) -> Result<T, ListenerError> {
@@ -288,7 +290,7 @@ impl Module {
             let registration = loading.create_function_mut(move |_, args| register(args))?;
             let env = environment(lua, event, registration, Some(classes.clone()))?;
             let result: MultiValue = lua
-                .load(self.code.as_slice())
+                .load(self.code.as_ref())
                 .set_name(format!("@{}", self.name))
                 .set_mode(ChunkMode::Binary)
                 .set_environment(env)
