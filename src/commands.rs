@@ -8,6 +8,7 @@ use mlua::{Error, Function, Lua, MultiValue, Result, Table, Value};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
+    sync::Arc,
 };
 
 const EVENT: &str = "on_command";
@@ -32,6 +33,7 @@ pub enum CommandDecision {
     Reply(String),
 }
 
+type Routes = BTreeMap<String, (Arc<str>, Option<usize>)>;
 type Handlers = BTreeMap<String, (Vec<String>, Function)>;
 type Manifest = BTreeMap<String, Vec<String>>;
 struct Script<'a> {
@@ -47,7 +49,7 @@ struct Route {
 pub struct CommandRegistry<'a> {
     classes: &'a [&'a str],
     scripts: Vec<Script<'a>>,
-    routes: BTreeMap<String, (String, Option<usize>)>,
+    routes: Routes,
 }
 
 /// Resolved request. Authorization and rate limits must use [Self::name].
@@ -68,7 +70,14 @@ fn normalize(name: &str) -> Result<String> {
     Ok(name.to_ascii_lowercase())
 }
 
-fn aliases(opts: &Value) -> Result<Vec<String>> {
+fn charge(budget: &mut usize, key: &str) -> Result<()> {
+    *budget = budget
+        .checked_sub(key.len())
+        .ok_or_else(|| Error::runtime("command name budget exceeded"))?;
+    Ok(())
+}
+
+fn aliases(opts: &Value, budget: &mut usize) -> Result<Vec<String>> {
     let t = plain(opts, "command options")?;
     t.for_each::<Value, Value>(|key, _| {
         if text(&key, "option")? != "aliases" {
@@ -86,6 +95,7 @@ fn aliases(opts: &Value) -> Result<Vec<String>> {
     let mut result = Vec::new();
     for i in 1..=count {
         let s = text(&entries.raw_get(i)?, "alias")?;
+        charge(budget, &s)?;
         result.push(normalize(&s)?);
     }
     Ok(result)
@@ -96,7 +106,7 @@ fn load(module: &Module, lua: &Lua, classes: &Table, mut budget: usize) -> Resul
     module.load_listeners(lua, EVENT, classes, |mut args: MultiValue| {
         let (key, aliases, handler) = match args.make_contiguous() {
             [key, Value::Function(f)] => (key, vec![], f),
-            [key, opts, Value::Function(f)] => (key, aliases(opts)?, f),
+            [key, opts, Value::Function(f)] => (key, aliases(opts, &mut budget)?, f),
             _ => {
                 return Err(Error::runtime(
                     "expected on_command(name, [options,] function)",
@@ -104,11 +114,7 @@ fn load(module: &Module, lua: &Lua, classes: &Table, mut budget: usize) -> Resul
             }
         };
         let name = normalize(&text(key, "command")?)?;
-        for key in std::iter::once(&name).chain(&aliases) {
-            budget = budget
-                .checked_sub(key.len())
-                .ok_or_else(|| Error::runtime("command name budget exceeded"))?;
-        }
+        charge(&mut budget, &name)?;
         if name == "post" || handlers.contains_key(&name) {
             return Err(Error::runtime(format!(
                 "reserved or duplicate command {name}"
@@ -145,6 +151,7 @@ impl<'a> CommandRegistry<'a> {
         config: CommandConfig<'_>,
         limits: Limits,
     ) -> std::result::Result<Self, ListenerError> {
+        limits.check().map_err(config_error)?;
         let mut scripts = Vec::new();
         let mut names = BTreeMap::new();
         for &module in modules {
@@ -176,6 +183,7 @@ impl<'a> CommandRegistry<'a> {
             });
         }
         let routes = build_routes(names, config, &scripts).map_err(config_error)?;
+        limits.check().map_err(config_error)?;
         Ok(Self {
             classes,
             scripts,
@@ -200,7 +208,7 @@ fn build_routes(
     mut names: BTreeMap<String, Route>,
     config: CommandConfig<'_>,
     scripts: &[Script<'_>],
-) -> Result<BTreeMap<String, (String, Option<usize>)>> {
+) -> Result<Routes> {
     let normalized = |keys: &[&str]| {
         keys.iter()
             .map(|s| normalize(s))
@@ -208,6 +216,11 @@ fn build_routes(
     };
     let reserved = normalized(config.reserved)?;
     let disabled = normalized(config.disabled)?;
+    if let Some(missing) = disabled.iter().find(|name| !names.contains_key(*name)) {
+        return Err(Error::runtime(format!(
+            "unknown disabled command {missing}"
+        )));
+    }
     let mut overridden = BTreeSet::new();
     for &(name, aliases) in config.aliases {
         let key = normalize(name)?;
@@ -222,29 +235,32 @@ fn build_routes(
             .map(|a| normalize(a))
             .collect::<Result<_>>()?;
     }
-    let mut routes = BTreeMap::new();
+    let mut routes = Routes::new();
     let mut sources = BTreeMap::new();
-    for (name, route) in names {
+    for (name, route) in &names {
+        let canonical = Arc::<str>::from(name.as_str());
         let source = route
             .module
             .map_or("native", |id| scripts[id].module.name.as_str());
-        for (index, key) in std::iter::once(&name).chain(&route.aliases).enumerate() {
-            let origin = if index > 0 && overridden.contains(&name) {
+        for (index, key) in std::iter::once(name).chain(&route.aliases).enumerate() {
+            let origin = if index > 0 && overridden.contains(name) {
                 "world"
             } else {
                 source
             };
-            let location = format!("{origin}/{name}[{index}]");
+            let location = (origin, name, index);
             if reserved.contains(key) {
-                return Err(Error::runtime(format!("reserved {key} in {location}")));
-            }
-            if let Some(old) = sources.insert(key.clone(), location.clone()) {
                 return Err(Error::runtime(format!(
-                    "duplicate {key} in {old} and {location}"
+                    "reserved {key} in {origin}/{name}[{index}]"
                 )));
             }
-            if !disabled.contains(&name) {
-                routes.insert(key.clone(), (name.clone(), route.module));
+            if let Some((other, cmd, pos)) = sources.insert(key, location) {
+                return Err(Error::runtime(format!(
+                    "duplicate {key} in {other}/{cmd}[{pos}] and {origin}/{name}[{index}]"
+                )));
+            }
+            if !disabled.contains(name) {
+                routes.insert(key.clone(), (Arc::clone(&canonical), route.module));
             }
         }
     }
@@ -266,6 +282,7 @@ impl CommandRequest<'_> {
         player: Player<'_>,
         limits: Limits,
     ) -> std::result::Result<CommandDecision, ListenerError> {
+        limits.check().map_err(config_error)?;
         let Some(script) = self.script else {
             return Ok(CommandDecision::Allow);
         };
