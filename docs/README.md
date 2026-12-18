@@ -31,17 +31,13 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comandos | `muna::command_declarations(classes)` | Jugador y decisión en `on_command` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 
-`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Las declaraciones exportan los tipos que podés nombrar en tus scripts, como `Player` y `PlayerCommand`. Para probar los ejemplos con `luau-lsp`, generá los tres archivos desde la raíz. El [generador de ejemplo](../examples/declarations.rs) incluye solo las clases y los ítems de prueba.
+`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Las declaraciones exportan los tipos que podés nombrar en tus scripts, como `Player` y `PlayerCommand`. El [generador de ejemplo](../examples/declarations.rs) usa las clases y los ítems de prueba. Con Python 3 y `luau-lsp` 1.71.0 en el `PATH`, ejecutá desde la raíz el mismo comando que usa el CI.
 
 ```sh
-mkdir -p target
-for profile in starter commands reset; do
-    cargo run --quiet --locked --example declarations -- "$profile" > "target/$profile.d.luau"
-done
-luau-lsp analyze --platform standard --definitions target/commands.d.luau examples/commands.luau
-luau-lsp analyze --platform standard --definitions target/reset.d.luau examples/reset.luau examples/cumulative.luau
-luau-lsp analyze --platform standard --definitions target/starter.d.luau examples/welcome.luau
+python3 tools/check_editor.py
 ```
+
+El comando analiza los ejemplos de cada perfil por separado. Reemplaza `target/starter.d.luau`, `target/commands.d.luau` y `target/reset.d.luau` cuando los tres perfiles pasan. Si falla el generador o el analizador, conservás los archivos previos.
 
 En el editor configurá únicamente el archivo del perfil que estés usando. Con `commands.d.luau`, `player.` ofrece `level` y `stats`, y `command:` ofrece `allow`, `deny` y `reply`. Cargá el perfil de reset para editar el cálculo del reset. Si todavía ves `Unknown type`, regenerá los archivos y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
 

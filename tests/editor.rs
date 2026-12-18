@@ -1,37 +1,77 @@
 //! A type referenced by a listener signature can still be local to the
 //! definition file. Scripts need exported aliases to annotate callbacks.
 use muna::{command_declarations, declarations, reset_declarations};
+use std::collections::BTreeSet;
 
-fn exports(profile: &str, names: &[&str]) {
-    for name in names {
-        let prefix = format!("export type {name} =");
-        assert!(
-            profile.lines().any(|line| line.starts_with(&prefix)),
-            "listener scripts cannot name {name}"
-        );
-    }
+fn assert_profile(profile: &str, hook: &str, names: &[&str]) {
+    let exported = profile
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("export type "))
+        .filter_map(|alias| alias.split_once(" ="))
+        .map(|(name, _)| name)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(exported, names.iter().copied().collect(), "{profile}");
+
+    let hooks = profile
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("read on_"))
+        .filter_map(|field| field.split_once(':'))
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    assert_eq!(hooks, [hook], "{profile}");
 }
 
 #[test]
 fn command_scripts_can_name_their_callback_types() {
     let profile = command_declarations(&["dark_lord"]);
-    exports(&profile, &["Player", "PlayerCommand", "CommandDecision"]);
-    assert!(!profile.contains("type Reset ="));
+    assert_profile(
+        &profile,
+        "command",
+        &[
+            "CharacterClass",
+            "Stats",
+            "Character",
+            "Player",
+            "Classes",
+            "CommandDecision",
+            "PlayerCommand",
+            "CommandHandler",
+            "CommandOptions",
+        ],
+    );
 }
 
 #[test]
 fn reset_scripts_can_name_their_callback_types() {
     let profile = reset_declarations(&["fairy_elf"]);
-    exports(&profile, &["Player", "Reset"]);
-    assert!(!profile.contains("type PlayerCommand ="));
+    assert_profile(
+        &profile,
+        "reset",
+        &[
+            "CharacterClass",
+            "Stats",
+            "Character",
+            "Player",
+            "Classes",
+            "Reset",
+        ],
+    );
 }
 
 #[test]
 fn starter_scripts_can_name_their_callback_types() {
     let profile = declarations(&["dark_lord"], &["kris"]);
-    exports(
+    assert_profile(
         &profile,
-        &["StarterKit", "Items", "Classes", "ItemDefinition"],
+        "starter",
+        &[
+            "CharacterClass",
+            "ItemDefinition",
+            "StarterOptions",
+            "StarterSettings",
+            "StarterKit",
+            "Classes",
+            "Items",
+        ],
     );
-    assert!(!profile.contains("type Player ="));
 }
