@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rust async host integration"
+  short_description: "Review Tokio calls into the synchronous MUna library"
+  default_prompt: "Use $rust-async-patterns to check the Tokio host for bounded admission, cancellation and stale results across a MUna call."

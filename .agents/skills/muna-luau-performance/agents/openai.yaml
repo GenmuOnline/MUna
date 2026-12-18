@@ -1,0 +1,4 @@
+interface:
+  display_name: "MUna Luau performance"
+  short_description: "Measure listener latency, VM budgets and host work"
+  default_prompt: "Use $muna-luau-performance to measure scoped listener costs and distinguish VM work from host work."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "MUna Luau review"
+  short_description: "Review rule changes for player-visible regressions"
+  default_prompt: "Use $muna-luau-review to review a MUna listener diff for semantic regressions and propose focused checks."

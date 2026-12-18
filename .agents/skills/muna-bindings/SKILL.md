@@ -1,6 +1,6 @@
 ---
 name: muna-bindings
-description: Use when changing or reviewing MUna Rust bindings, mlua scoped views, listener registration, generated Luau editor declarations, or a mismatch between runtime behavior and autocomplete.
+description: Use when changing or reviewing MUna Rust bindings, mlua scoped views, generation catalogs, member registration, generated Luau editor declarations, or a mismatch between runtime behavior and autocomplete.
 ---
 
 # MUna bindings
@@ -19,16 +19,33 @@ All paths start at the crate root.
 | Pending changes and denials | `src/reset.rs` | `src/reset.d.luau` and `reset_declarations` | `tests/reset.rs` |
 | VM, scope and budgets | `src/module.rs` and `src/values.rs` | Only expose script-visible members | `tests/limits.rs` and affected profile |
 
-## Example
+## Trace a member
 
-For `player.stats.command`, compare the optional Rust field, getter and Luau `number?`. The class without command reads `nil`. A misspelling raises an error. Run these checks together from a checkout containing M2.
+Record the operator example, receiver, profile, units, range, absence, lifetime, errors and first contract version in the [public reference](../../../README.md). Update the [glossary](../../../GLOSSARY.md) for new terms. A package version is independent of `muna::API`.
+
+- **Value.** [`Stats::command`](../../../src/player.rs) holds `Option<u32>` in attribute points. `Player::lend` borrows the stats, `View::add_fields` exposes the view and `Stats::add_fields` registers `command` via `add_field_method_get`. Match `read command: number?` in [the shared types](../../../src/player.d.luau). Use [`hero()`](../../../tests/world/mod.rs) for the Dark Lord. Try `Some(0)`, then set the class to `fairy_elf` and command to `None` (`nil`). Test a typo (error) and a rejected write. Keep players out of starter declarations.
+- **Calculation.** [`Definition::add_methods`](../../../src/catalog.rs) registers `required_strength` with `add_method`. Check the receiver and exactly one integer upgrade level (0–255). `ItemDefinition` delegates the calculation and supported levels to the host. Match `self` and the numeric result in [the kit types](../../../src/starter.d.luau). [The Kris fixture](../../../tests/catalog.rs) returns 35 at +3 and rejects +2. Those are fixture choices.
+
+## Generation and lifetime checks
+
+Run one module with two host catalogs. Supply a definition only in the first. Check the matching generated keys, successful grant, and error on access in the second. The [sealed table](../../../src/values.rs) treats unknown keys as errors. Keep helpers out of the item namespace. Even `has` can be an item key. An item definition alone cannot establish that a client supports a slot or operation.
+
+Try `items.kris` with durability 20 in one fixture and 44 in another. Each evaluation should read its own value. Pass both definitions to one `prepare_kit` call and expect `Phase::Starter` with a duplicate-key error. Retry the original catalog and check for 20 again. Validate keys before generating types because `declarations` folds duplicate names.
+
+Exercise [adapter rejection and expired references](../../../tests/starter.rs), [late native work](../../../tests/limits.rs) and [interruption followed by a clean invocation](../../../tests/reset.rs). The host must discard a rejected replacement and keep the previous revision. Test actual reload in the consuming adapter when available.
+
+## Verification
 
 ```sh
-cargo test --locked --test commands --test reset --test starter
+cargo test --locked --test commands --test reset --test starter --test catalog --test limits
 cargo run --locked --example listeners
 ```
 
 The [executable host](../../../examples/listeners.rs) shows what a caller must provide. Compare [`decisions_are_scoped_single_and_typed`](../../../tests/commands.rs) and [`failed_callbacks_never_expose_partial_changes`](../../../tests/reset.rs) for the two player profiles. [`starter_declarations_expose_only_kit_objects`](../../../tests/starter.rs) checks that a kit cannot see a player.
+
+### When a script runs but editor types fail
+
+Use the generated [profile](../../../docs/README.md#elegir-el-perfil-del-editor) in isolation. With `command_declarations(classes)` saved as `commands.d.luau`, run `luau-lsp analyze --platform standard --definitions commands.d.luau examples/commands.luau`. Version 1.71.0 reports unknown `Player` and `PlayerCommand` annotations with the current file-local aliases. Recheck alias visibility in the analyzer before changing a getter. A successful syntax parse alone cannot verify editor support.
 
 ## Common mistakes
 
