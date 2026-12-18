@@ -1,10 +1,13 @@
-//! Per-world routing. The host checks permissions and quotas on the canonical
-//! name before running a callback. Only owned decisions leave the VM.
+//! Per-world routing. The host uses the canonical name and resolved request
+//! details to authorize and rate-limit commands. Only owned decisions leave the VM.
 use crate::{
-    Limits, ListenerError, Module, Player, player,
-    values::{method, plain, seal, text},
+    GmContext, Limits, ListenerError, Module, Player, player,
+    values::{method, number, plain, seal_with_optional, text},
 };
-use mlua::{Error, Function, Lua, MultiValue, Result, Table, Value};
+use mlua::{
+    Error, Function, Lua, MultiValue, Result, Table, UserData, UserDataFields, UserDataMethods,
+    Value,
+};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -14,8 +17,16 @@ use std::{
 
 const EVENT: &str = "on_command";
 
+/// The current-world permission required for an administrative move.
+pub const MOVE_PERMISSION: &str = "player.move";
+
 pub fn command_declarations(classes: &[&str]) -> String {
     player::declarations(classes, include_str!("commands.d.luau"))
+}
+
+/// Editor declarations for a module that filters the native move command.
+pub fn move_command_declarations(classes: &[&str]) -> String {
+    player::declarations(classes, include_str!("move.d.luau"))
 }
 
 /// Host-supplied names without a slash. An explicit empty list clears aliases.
@@ -32,6 +43,45 @@ pub enum CommandDecision {
     Allow,
     Deny(String),
     Reply(String),
+}
+
+/// A move filter's decision. The host owns any movement or Zen change.
+#[derive(Debug, PartialEq, Eq)]
+pub enum MoveDecision {
+    /// Continue the native operation with the proposed Zen cost.
+    Allow {
+        zen: u32,
+    },
+    Deny(String),
+    Reply(String),
+}
+
+/// Host-resolved destination for one move invocation.
+#[derive(Clone, Copy)]
+pub struct MoveContext<'a> {
+    /// Canonical target character name for staff moves, or `None` for travel.
+    pub target: Option<&'a str>,
+    pub destination: MoveDestination<'a>,
+}
+
+/// Canonical map name and cell coordinates already validated by the host.
+#[derive(Clone, Copy)]
+pub struct MoveDestination<'a> {
+    pub map: &'a str,
+    pub x: u16,
+    pub y: u16,
+}
+
+impl UserData for MoveDestination<'_> {
+    fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("map", |lua, v| lua.create_string(v.map));
+        fields.add_field_method_get("x", |_, v| Ok(v.x));
+        fields.add_field_method_get("y", |_, v| Ok(v.y));
+    }
+
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        player::reject_unknown(methods);
+    }
 }
 
 type Routes = BTreeMap<String, (Arc<str>, Option<usize>)>;
@@ -51,6 +101,7 @@ pub struct CommandRegistry {
     classes: Vec<String>,
     scripts: Vec<Script>,
     routes: Routes,
+    native_move: bool,
 }
 
 /// Resolved request. Authorization and rate limits must use [Self::name].
@@ -59,6 +110,7 @@ pub struct CommandRequest<'a> {
     arguments: &'a str,
     script: Option<&'a Script>,
     classes: &'a [String],
+    native_move: bool,
 }
 
 fn normalize(name: &str) -> Result<String> {
@@ -153,6 +205,27 @@ impl CommandRegistry {
         config: CommandConfig<'_>,
         limits: Limits,
     ) -> std::result::Result<Self, ListenerError> {
+        Self::prepare_registry(modules, classes, config, limits, false)
+    }
+
+    /// Prepare a registry with an opt-in native `move` route and required filter.
+    /// Resolve its aliases normally and invoke it with [CommandRequest::execute_move].
+    pub fn prepare_with_move(
+        modules: &[&Module],
+        classes: &[&str],
+        config: CommandConfig<'_>,
+        limits: Limits,
+    ) -> std::result::Result<Self, ListenerError> {
+        Self::prepare_registry(modules, classes, config, limits, true)
+    }
+
+    fn prepare_registry(
+        modules: &[&Module],
+        classes: &[&str],
+        config: CommandConfig<'_>,
+        limits: Limits,
+        native_move: bool,
+    ) -> std::result::Result<Self, ListenerError> {
         limits.check().map_err(config_error)?;
         let mut scripts = Vec::new();
         let mut names = BTreeMap::new();
@@ -178,6 +251,11 @@ impl CommandRegistry {
                 manifest: definitions,
             });
         }
+        if native_move && !names.contains_key("move") {
+            return Err(config_error(
+                "native move requires a registered move filter",
+            ));
+        }
         for name in ["reset", "post"] {
             names.entry(name.into()).or_insert(Route {
                 module: None,
@@ -191,6 +269,7 @@ impl CommandRegistry {
             classes,
             scripts,
             routes,
+            native_move,
         })
     }
 
@@ -203,6 +282,7 @@ impl CommandRegistry {
             arguments: args.trim(),
             script: module.map(|idx| &self.scripts[idx]),
             classes: &self.classes,
+            native_move: self.native_move && name.as_ref() == "move",
         })
     }
 }
@@ -278,6 +358,11 @@ impl CommandRequest<'_> {
         self.arguments
     }
 
+    /// Whether the resolved route has a Luau filter in this revision.
+    pub fn has_filter(&self) -> bool {
+        self.script.is_some()
+    }
+
     /// The host must authorize the resolved name before this step. Native
     /// operations have their own validation even after an Allow decision.
     pub fn execute(
@@ -285,18 +370,59 @@ impl CommandRequest<'_> {
         player: Player<'_>,
         limits: Limits,
     ) -> std::result::Result<CommandDecision, ListenerError> {
+        self.execute_with_context(player, limits, None)
+            .map(|decision| match decision {
+                MoveDecision::Allow { .. } => CommandDecision::Allow,
+                MoveDecision::Deny(reason) => CommandDecision::Deny(reason),
+                MoveDecision::Reply(message) => CommandDecision::Reply(message),
+            })
+    }
+
+    /// Evaluate a native move with the actor's current-world GM state and the
+    /// resolved movement details. The host must authorize the request and validate
+    /// its canonical destination before the call, then recheck both before applying it.
+    pub fn execute_move(
+        self,
+        player: Player<'_>,
+        gm: GmContext<'_>,
+        movement: MoveContext<'_>,
+        limits: Limits,
+    ) -> std::result::Result<MoveDecision, ListenerError> {
+        self.execute_with_context(player, limits, Some((gm, movement)))
+    }
+
+    fn execute_with_context(
+        self,
+        player: Player<'_>,
+        limits: Limits,
+        context: Option<(GmContext<'_>, MoveContext<'_>)>,
+    ) -> std::result::Result<MoveDecision, ListenerError> {
+        let execution_error = |message: &str| ListenerError {
+            module: self
+                .script
+                .map_or("world", |script| &script.module.name)
+                .into(),
+            event: "execute command",
+            message: message.into(),
+        };
         if Instant::now() >= limits.deadline {
-            return Err(ListenerError {
-                module: self
-                    .script
-                    .map_or("world", |script| &script.module.name)
-                    .into(),
-                event: "execute command",
-                message: "execution time limit exceeded".into(),
-            });
+            return Err(execution_error("execution time limit exceeded"));
+        }
+        match (self.native_move, context.is_some()) {
+            (true, false) => return Err(execution_error("native move requires a move context")),
+            (false, true) => return Err(execution_error("expected a native move route")),
+            _ => {}
+        }
+        if let Some((gm, movement)) = context
+            && movement.target.is_some()
+            && !(gm.gm_active && gm.permission(MOVE_PERMISSION) == Some(true))
+        {
+            return Err(execution_error(
+                "administrative move requires GM mode and player.move",
+            ));
         }
         let Some(script) = self.script else {
-            return Ok(CommandDecision::Allow);
+            return Ok(MoveDecision::Allow { zen: 0 });
         };
         script
             .module
@@ -308,8 +434,13 @@ impl CommandRequest<'_> {
                 let (_, callback) = handlers
                     .remove(self.name)
                     .ok_or_else(|| Error::runtime("missing callback"))?;
-                let player = player.lend(scope, &classes)?;
-                decide(lua, &callback, player, self.name, self.arguments)
+                let (player, movement) = match context {
+                    Some((gm, movement)) => {
+                        (player.lend_with_gm(scope, &classes, gm)?, Some(movement))
+                    }
+                    None => (player.lend(scope, &classes)?, None),
+                };
+                decide(lua, &callback, player, self.name, self.arguments, movement)
             })
     }
 }
@@ -320,21 +451,37 @@ fn decide(
     player: mlua::AnyUserData,
     name: &str,
     args: &str,
-) -> Result<CommandDecision> {
+    movement: Option<MoveContext<'_>>,
+) -> Result<MoveDecision> {
     let pending = RefCell::new(None);
     let token = lua.create_table()?;
     token.set_readonly(true);
     lua.scope(|scope| {
         let cmd = lua.create_table()?;
         cmd.set("arguments", args)?;
-        for action in ["reply", "deny", "allow"] {
+        if let Some(movement) = movement {
+            cmd.set("target", movement.target)?;
+            cmd.set("destination", scope.create_userdata(movement.destination)?)?;
+        }
+        for action in ["reply", "deny", "allow"]
+            .into_iter()
+            .chain(movement.map(|_| "allow_with_zen_cost"))
+        {
             let pending = &pending;
             let token = &token;
             method(scope, &cmd, action, move |values| {
                 let decision = match (action, values) {
-                    ("reply", [v]) => CommandDecision::Reply(text(v, "reply")?),
-                    ("deny", [v]) => CommandDecision::Deny(text(v, "reason")?),
-                    ("allow", []) if name == "reset" => CommandDecision::Allow,
+                    ("reply", [v]) => MoveDecision::Reply(text(v, "reply")?),
+                    ("deny", [v]) => MoveDecision::Deny(text(v, "reason")?),
+                    ("allow", []) if name == "reset" || movement.is_some() => {
+                        MoveDecision::Allow { zen: 0 }
+                    }
+                    ("allow_with_zen_cost", _) if movement.is_some_and(|m| m.target.is_some()) => {
+                        return Err(Error::runtime("allow_with_zen_cost requires self-travel"));
+                    }
+                    ("allow_with_zen_cost", [v]) => MoveDecision::Allow {
+                        zen: number(v, "Zen cost")?,
+                    },
                     _ => return Err(Error::runtime(format!("invalid {action} for {name}"))),
                 };
                 if pending.replace(Some(decision)).is_some() {
@@ -343,7 +490,7 @@ fn decide(
                 Ok(token.clone())
             })?;
         }
-        seal(lua, &cmd, "command")?;
+        seal_with_optional(lua, &cmd, "command", movement.map(|_| "target"))?;
         let mut result: MultiValue = callback.call((player, cmd))?;
         if !matches!(result.make_contiguous(),[Value::Table(t)] if *t==token) {
             return Err(Error::runtime(
@@ -355,4 +502,68 @@ fn decide(
     pending
         .into_inner()
         .ok_or_else(|| Error::runtime("missing command decision"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Character, Stats};
+
+    #[test]
+    fn move_views_and_methods_expire_when_callback_returns() -> Result<()> {
+        let lua = Lua::new();
+        let character = Character {
+            name: "Aster".into(),
+            class: "dark_lord".into(),
+            level: 20,
+            zen: 0,
+            resets: 0,
+            vip: 0,
+            unspent_points: 0,
+            stats: Stats {
+                strength: 0,
+                agility: 0,
+                vitality: 0,
+                energy: 0,
+                command: None,
+            },
+        };
+        for (outcome, succeeds) in [
+            ("return c:allow()", true),
+            ("error('failed policy')", false),
+        ] {
+            lua.scope(|scope| {
+                let classes = crate::catalog::classes(&lua, scope, &["dark_lord"])?;
+                let player = Player { character: &character, world: 3 }.lend_with_gm(
+                    scope,
+                    &classes,
+                    GmContext { gm_active: true, permissions: &[(MOVE_PERMISSION, true)] },
+                )?;
+                let callback: Function = lua.load(format!(
+                    "return function(p,c)
+                        saved_player, saved_method, saved_destination = p, p.has_permission, c.destination
+                        assert(saved_method(saved_player, 'player.move') and saved_destination.x == 125)
+                        {outcome}
+                    end"
+                )).eval()?;
+                let context = MoveContext {
+                    target: None,
+                    destination: MoveDestination { map: "lorencia", x: 125, y: 130 },
+                };
+                assert_eq!(decide(&lua, &callback, player, "move", "lorencia", Some(context)).is_ok(), succeeds);
+                assert!(lua.load("return saved_destination.x").eval::<Value>().is_err());
+                Ok(())
+            })?;
+            for read in [
+                "saved_player.gm_active",
+                "saved_method(saved_player, 'player.move')",
+            ] {
+                assert!(
+                    lua.load(format!("return {read}")).eval::<Value>().is_err(),
+                    "{read}"
+                );
+            }
+        }
+        Ok(())
+    }
 }
