@@ -1,3 +1,4 @@
+--!strict
 MUna.on_reset(function(player, reset)
     if player.level < 400 then
         return reset:deny("Necesitás nivel 400.")

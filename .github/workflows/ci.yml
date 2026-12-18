@@ -21,6 +21,21 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - name: Install luau-lsp 1.71.0
+        run: |
+          directory="$RUNNER_TEMP/luau-lsp"
+          mkdir -p "$directory"
+          archive="$directory/luau-lsp.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$archive" \
+            https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.71.0/luau-lsp-linux-x86_64.zip
+          printf '%s  %s\n' '8da6ed202c577bca5907ba40d43eb8f50c8807f427a866622c8831fdc11418c2' "$archive" \
+            | sha256sum --check
+          unzip -j "$archive" luau-lsp -d "$directory"
+          chmod +x "$directory/luau-lsp"
+          printf '%s\n' "$directory" >> "$GITHUB_PATH"
+      - name: Analyze Luau editor profiles
+        run: python3 tools/check_editor.py
       - run: cargo doc --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings

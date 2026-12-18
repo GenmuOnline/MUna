@@ -1,3 +1,4 @@
+--!strict
 local function handle_reset(player: Player, command: PlayerCommand)
     if command.arguments ~= "" then
         return command:deny("Usá /reset sin argumentos.")
