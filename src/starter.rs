@@ -25,7 +25,7 @@ pub fn declarations(classes: &[&str], items: &[&str]) -> String {
     out
 }
 
-fn catalog(out: &mut String, name: &str, keys: &[&str], definition: &str) {
+pub(crate) fn catalog(out: &mut String, name: &str, keys: &[&str], definition: &str) {
     writeln!(out, "\ntype {name} = {{").unwrap();
     for key in keys.iter().copied().collect::<BTreeSet<_>>() {
         if key.contains('\0') {

@@ -86,3 +86,22 @@ pub(crate) fn insert(table: &Table, key: &str, value: impl mlua::IntoLua) -> Res
     }
     table.raw_set(key, value)
 }
+
+/// Scope methods independently of the receiver and check the implicit self argument.
+pub(crate) fn method<'s, 'a, R: mlua::IntoLuaMulti>(
+    scope: &'s mlua::Scope<'s, 'a>,
+    table: &Table,
+    name: &'static str,
+    call: impl Fn(&[Value]) -> Result<R> + 's,
+) -> Result<()> {
+    let receiver = table.clone();
+    table.set(
+        name,
+        scope.create_function(move |_, mut args: mlua::MultiValue| {
+            if !matches!(args.pop_front(),Some(Value::Table(t)) if t==receiver) {
+                return Err(Error::runtime(format!("invalid receiver for {name}")));
+            }
+            call(args.make_contiguous())
+        })?,
+    )
+}
