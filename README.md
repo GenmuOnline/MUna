@@ -103,4 +103,4 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
 cargo tree --locked
 ```
 
-[Guía de colaboración](AGENTS.md) · [Vocabulario](GLOSSARY.md) · [Decisión de arquitectura](docs/adr/0001-rust-host.md)
+[Guía de colaboración](AGENTS.md) · [Skills para Codex y Claude Code](docs/README.md#trabajar-con-agentes) · [Vocabulario](GLOSSARY.md) · [Decisión de arquitectura](docs/adr/0001-rust-host.md)

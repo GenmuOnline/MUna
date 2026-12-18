@@ -1,0 +1,4 @@
+interface:
+  display_name: "MUna Rust bindings"
+  short_description: "Trace Rust views, Luau types and profile tests"
+  default_prompt: "Use $muna-bindings to check a MUna binding against its Rust host, Luau declarations and scoped tests."
