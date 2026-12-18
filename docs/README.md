@@ -31,7 +31,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comandos | `muna::command_declarations(classes)` | Jugador y decisión en `on_command` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 
-`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. El analizador de Luau aceptó los archivos generados en M2. La experiencia de autocompletado en un editor real sigue pendiente de verificación.
+`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. El analizador de Luau acepta los archivos de declaraciones de M2 por separado. Al anotar una función con nombre, esta revisión puede informar `Unknown type` para `Player` y `PlayerCommand`. La exportación de esos tipos y su prueba conjunta se incorporan en [MUna #7](https://github.com/GenmuOnline/MUna/pull/7).
 
 ## Diseño y próximas entregas
 
