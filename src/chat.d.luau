@@ -1,5 +1,9 @@
-export type ChatChannel = { read __channel: never }
-export type ChatColor = { read __color: never }
+declare extern type ChatChannel with
+end
+
+declare extern type ChatColor with
+end
+
 export type ChatSender = {
     read name: string,
     read world: number,

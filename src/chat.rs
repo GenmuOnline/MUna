@@ -17,6 +17,8 @@ use crate::{
 
 const EVENT: &str = "on_chat";
 const DEFAULT: &str = "Default";
+const EXPECTED_CHANNEL: &str = "MUna.on_chat expects a Chat.Channel and a function";
+const EXPECTED_COLOR: &str = "set_color expects exactly one Chat.Color";
 
 /// A presentation channel. The host enables channels explicitly in [ChatProfile].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -292,11 +294,11 @@ fn load<'s, 'a>(
         |mut arguments| {
             let [Value::UserData(channel), Value::Function(callback)] = arguments.make_contiguous()
             else {
-                return Err(Error::runtime(
-                    "MUna.on_chat expects a Chat.Channel and a function",
-                ));
+                return Err(Error::runtime(EXPECTED_CHANNEL));
             };
-            let channel = channel.borrow_scoped::<ChatChannel, _>(|value| *value)?;
+            let channel = channel
+                .borrow_scoped::<ChatChannel, _>(|value| *value)
+                .map_err(|error| expected_token(error, EXPECTED_CHANNEL))?;
             if handlers.insert(channel, callback.clone()).is_some() {
                 return Err(Error::runtime(format!(
                     "duplicate MUna.on_chat registration for {}",
@@ -323,19 +325,21 @@ fn present<'s, 'a>(
         message.set("sender", scope.create_userdata(sender)?)?;
         method(call, &message, "set_color", |args| {
             let [Value::UserData(color)] = args else {
-                return Err(Error::runtime("set_color expects exactly one Chat.Color"));
+                return Err(Error::runtime(EXPECTED_COLOR));
             };
-            color.borrow_scoped::<ChatColor, _>(|color| {
-                if !colors.contains(color) {
-                    return Err(Error::runtime(format!(
-                        "chat color {} is unavailable for {}",
-                        color.name(),
-                        channel.name()
-                    )));
-                }
-                pending.borrow_mut().color = (color.name() != DEFAULT).then(|| color.clone());
-                Ok(())
-            })?
+            color
+                .borrow_scoped::<ChatColor, _>(|color| {
+                    if !colors.contains(color) {
+                        return Err(Error::runtime(format!(
+                            "chat color {} is unavailable for {}",
+                            color.name(),
+                            channel.name()
+                        )));
+                    }
+                    pending.borrow_mut().color = (color.name() != DEFAULT).then(|| color.clone());
+                    Ok(())
+                })
+                .map_err(|error| expected_token(error, EXPECTED_COLOR))?
         })?;
         method(call, &message, "show_world", |args| {
             no_args(args, "show_world")?;
@@ -358,6 +362,13 @@ fn present<'s, 'a>(
         Ok(())
     })?;
     Ok(pending.into_inner())
+}
+
+fn expected_token(error: Error, message: &str) -> Error {
+    match error {
+        Error::UserDataTypeMismatch => Error::runtime(message),
+        other => other,
+    }
 }
 
 fn no_args(args: &[Value], name: &str) -> Result<()> {

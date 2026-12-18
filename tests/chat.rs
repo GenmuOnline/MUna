@@ -167,6 +167,10 @@ fn invalid_capabilities_and_registrations_reject_candidate() {
             "MUna.on_chat(Chat.Channel.Whisper, function() end, nil)",
             "expects a Chat.Channel and a function",
         ),
+        (
+            "MUna.on_chat(Chat.Color.Cyan, function() end)",
+            "expects a Chat.Channel and a function",
+        ),
         ("Chat.Color.Cyan = Chat.Color.Default", "readonly"),
         ("return nil", "listener modules must not return values"),
     ] {
@@ -195,7 +199,7 @@ fn callback_attempts_fail_atomically_and_leave_next_call_isolated() {
         ("message:set_color({})", "expects exactly one Chat.Color"),
         (
             "message:set_color(Chat.Channel.Public)",
-            "userdata is not expected type",
+            "expects exactly one Chat.Color",
         ),
         (
             "message:set_color(Chat.Color.Default, nil)",
