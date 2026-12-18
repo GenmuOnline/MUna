@@ -183,13 +183,13 @@ fn environment(
     lua: &Lua,
     event: &str,
     register: Function,
-    classes: Option<Table>,
+    capability: Option<(&str, Table)>,
 ) -> mlua::Result<Table> {
     let env = lua.create_table()?;
     let api = lua.create_table()?;
     api.set(event, register)?;
-    if let Some(classes) = classes {
-        env.set("classes", classes)?;
+    if let Some((name, value)) = capability {
+        env.set(name, value)?;
     }
     api.set_readonly(true);
     env.set("MUna", api)?;
@@ -264,12 +264,23 @@ impl Module {
         limits: Limits,
         work: impl for<'s> FnOnce(&Lua, &'s Scope<'s, 'a>, Table) -> mlua::Result<T>,
     ) -> Result<T, ListenerError> {
+        self.evaluate_profile(event, limits, |lua| {
+            lua.scope(|scope| {
+                let classes = crate::catalog::classes(lua, scope, keys)?;
+                work(lua, scope, classes)
+            })
+        })
+    }
+
+    pub(crate) fn evaluate_profile<T>(
+        &self,
+        event: &'static str,
+        limits: Limits,
+        work: impl FnOnce(&Lua) -> mlua::Result<T>,
+    ) -> Result<T, ListenerError> {
         stage(&self.name, Phase::Load, limits.deadline, || {
             let lua = state(limits.memory_bytes, limits.deadline)?;
-            lua.scope(|scope| {
-                let classes = crate::catalog::classes(&lua, scope, keys)?;
-                work(&lua, scope, classes)
-            })
+            work(&lua)
         })
         .map_err(|e| ListenerError {
             module: e.module,
@@ -284,11 +295,21 @@ impl Module {
         lua: &Lua,
         event: &'static str,
         classes: &Table,
+        register: impl FnMut(MultiValue) -> mlua::Result<()>,
+    ) -> mlua::Result<()> {
+        self.load_profile(lua, event, Some(("classes", classes.clone())), register)
+    }
+
+    pub(crate) fn load_profile(
+        &self,
+        lua: &Lua,
+        event: &'static str,
+        capability: Option<(&str, Table)>,
         mut register: impl FnMut(MultiValue) -> mlua::Result<()>,
     ) -> mlua::Result<()> {
         lua.scope(|loading| {
             let registration = loading.create_function_mut(move |_, args| register(args))?;
-            let env = environment(lua, event, registration, Some(classes.clone()))?;
+            let env = environment(lua, event, registration, capability)?;
             let result: MultiValue = lua
                 .load(self.code.as_ref())
                 .set_name(format!("@{}", self.name))
