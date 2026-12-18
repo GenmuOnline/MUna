@@ -9,6 +9,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
+    time::Instant,
 };
 
 const EVENT: &str = "on_command";
@@ -36,8 +37,8 @@ pub enum CommandDecision {
 type Routes = BTreeMap<String, (Arc<str>, Option<usize>)>;
 type Handlers = BTreeMap<String, (Vec<String>, Function)>;
 type Manifest = BTreeMap<String, Vec<String>>;
-struct Script<'a> {
-    module: &'a Module,
+struct Script {
+    module: Module,
     manifest: Manifest,
 }
 struct Route {
@@ -46,9 +47,9 @@ struct Route {
 }
 
 /// One immutable candidate. Replace only after successful preparation.
-pub struct CommandRegistry<'a> {
-    classes: &'a [&'a str],
-    scripts: Vec<Script<'a>>,
+pub struct CommandRegistry {
+    classes: Vec<String>,
+    scripts: Vec<Script>,
     routes: Routes,
 }
 
@@ -56,8 +57,8 @@ pub struct CommandRegistry<'a> {
 pub struct CommandRequest<'a> {
     name: &'a str,
     arguments: &'a str,
-    script: Option<&'a Script<'a>>,
-    classes: &'a [&'a str],
+    script: Option<&'a Script>,
+    classes: &'a [String],
 }
 
 fn normalize(name: &str) -> Result<String> {
@@ -144,10 +145,11 @@ fn config_error(msg: impl ToString) -> ListenerError {
     }
 }
 
-impl<'a> CommandRegistry<'a> {
+impl CommandRegistry {
+    /// Prepare a revision with owned class keys and shared compiled bytecode.
     pub fn prepare(
-        modules: &[&'a Module],
-        classes: &'a [&'a str],
+        modules: &[&Module],
+        classes: &[&str],
         config: CommandConfig<'_>,
         limits: Limits,
     ) -> std::result::Result<Self, ListenerError> {
@@ -164,7 +166,7 @@ impl<'a> CommandRegistry<'a> {
                     aliases: aliases.clone(),
                 };
                 if let Some(old) = names.insert(name.clone(), route) {
-                    let old: &Script<'_> = &scripts[old.module.unwrap()];
+                    let old: &Script = &scripts[old.module.unwrap()];
                     return Err(config_error(format!(
                         "duplicate {name} in {} and {}",
                         old.module.name, module.name
@@ -172,7 +174,7 @@ impl<'a> CommandRegistry<'a> {
                 }
             }
             scripts.push(Script {
-                module,
+                module: module.clone(),
                 manifest: definitions,
             });
         }
@@ -183,6 +185,7 @@ impl<'a> CommandRegistry<'a> {
             });
         }
         let routes = build_routes(names, config, &scripts).map_err(config_error)?;
+        let classes = classes.iter().map(|key| (*key).to_owned()).collect();
         limits.check().map_err(config_error)?;
         Ok(Self {
             classes,
@@ -199,7 +202,7 @@ impl<'a> CommandRegistry<'a> {
             name,
             arguments: args.trim(),
             script: module.map(|idx| &self.scripts[idx]),
-            classes: self.classes,
+            classes: &self.classes,
         })
     }
 }
@@ -207,7 +210,7 @@ impl<'a> CommandRegistry<'a> {
 fn build_routes(
     mut names: BTreeMap<String, Route>,
     config: CommandConfig<'_>,
-    scripts: &[Script<'_>],
+    scripts: &[Script],
 ) -> Result<Routes> {
     let normalized = |keys: &[&str]| {
         keys.iter()
@@ -282,14 +285,23 @@ impl CommandRequest<'_> {
         player: Player<'_>,
         limits: Limits,
     ) -> std::result::Result<CommandDecision, ListenerError> {
-        limits.check().map_err(config_error)?;
+        if Instant::now() >= limits.deadline {
+            return Err(ListenerError {
+                module: self
+                    .script
+                    .map_or("world", |script| &script.module.name)
+                    .into(),
+                event: "execute command",
+                message: "execution time limit exceeded".into(),
+            });
+        }
         let Some(script) = self.script else {
             return Ok(CommandDecision::Allow);
         };
         script
             .module
             .evaluate(EVENT, self.classes, limits, |lua, scope, classes| {
-                let mut handlers = load(script.module, lua, &classes, limits.memory_bytes.get())?;
+                let mut handlers = load(&script.module, lua, &classes, limits.memory_bytes.get())?;
                 if manifest(&handlers) != script.manifest {
                     return Err(Error::runtime("command registrations changed"));
                 }

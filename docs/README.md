@@ -31,7 +31,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comandos | `muna::command_declarations(classes)` | Jugador y decisión en `on_command` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 
-`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Los tres archivos generados pasan la comprobación de sintaxis. Con `luau-lsp` 1.71.0, el [ejemplo de reset tipado](../.agents/skills/muna-luau/SKILL.md#example) pasa el análisis estático. En cambio, al analizar `examples/commands.luau` con el perfil de comandos, el analizador desconoce los nombres `Player` y `PlayerCommand` usados como anotaciones. El [diagnóstico de los bindings](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail) permite reproducirlo. La prueba en un editor real sigue pendiente.
+`classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Los archivos de declaraciones pasan la comprobación de sintaxis. Con `luau-lsp` 1.71.0, el [ejemplo de reset tipado](../.agents/skills/muna-luau/SKILL.md#example) pasa el análisis estático. En esta revisión, `examples/commands.luau` produce `Unknown type` para las anotaciones `Player` y `PlayerCommand`. El [diagnóstico de los bindings](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail) explica cómo comprobarlo. La exportación de los tipos y la prueba conjunta se incorporan en [MUna #7](https://github.com/GenmuOnline/MUna/pull/7).
 
 ## Diseño y próximas entregas
 
