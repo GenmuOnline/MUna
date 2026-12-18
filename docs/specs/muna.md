@@ -25,7 +25,7 @@ Actualización del 18 de diciembre de 2026. La columna central reúne las elecci
 | `/post` | Nivel mínimo y precio por servidor, fijo o calculado mediante una fórmula editable. Ante rechazo, aviso privado azul donde aparece `Leaving in…`, con el motivo y sin cobro. | [Configuración y fórmula](#nivel-y-costo-de-post) probadas fuera del juego. Faltan difusión, confirmación económica y ensayo en el cliente. |
 | Alias | Cada comando de jugador puede tener varios nombres. Todos comparten la función, los permisos y los límites del comando original. | [Sintaxis y configuración por mundo](#alias-por-comando) probadas con entradas tipadas. La lectura de TOML le corresponde al adaptador. |
 | `/reset` | Registro por nombre con `MUna.on_command`. El comando y el NPC comparten la regla de Lua. La [regla principal](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/resets.md#regla-principal-en-lua-para-volver-a-repartir) restaura los atributos iniciales de la clase y entrega puntos para repartir sin salir del juego. Cada mundo define su fórmula. Cobro y cambios se confirman juntos. | [Listener](#un-reset-con-una-sola-regla) probado en la biblioteca y [medición de PostgreSQL](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/evidencia/resets-mundos-rapidos.md) aislada. Quedan abiertas las reglas para puntos excedentes y equipo incompatible. |
-| `/move` | Viaje propio por nombre o número de mapa. Traslado de otro personaje a una celda con modo GM y permiso por mundo. Cada mundo puede elegir sus condiciones en Luau. | [Contrato propuesto](#traslados-con-move) para una entrega posterior a M2. |
+| `/move` | Viaje propio por nombre o número de mapa con nivel y precio editables en Luau. Traslado a una celda con modo GM y permiso por mundo. | [Contrato](#traslados-con-move) y [bindings de MUna](https://github.com/GenmuOnline/MUna/pull/9). La integración y la prueba en el cliente se verifican por separado. |
 | Clientes | Conservar los objetivos de ediciones originales de Webzen, mundos que mezclan temporadas y extensiones negociadas para un cliente propio dentro de su generación. | [Backlog de #117](https://github.com/GenmuOnline/mu-server/blob/4ea81b0a1ab79330e4c49ae728c83744f007cba2/docs/specs/backlog.md). Cada perfil documenta la disposición y los bytes reservados de sus mensajes. La compatibilidad se prueba por cliente. |
 
 ## Cómo se configura
@@ -776,12 +776,19 @@ Cada mundo puede habilitar cada forma y seleccionar su módulo. En este TOML de 
 ```toml
 [commands.move]
 module = "move.luau"
+memory_bytes = 1048576
+execution_milliseconds = 50
 
 [commands.move.travel]
 enabled = true
 
+[commands.move.travel.arrivals]
+lorencia = { x = 133, y = 127 }
+noria = { x = 175, y = 112 }
+
 [commands.move.staff]
 enabled = true
+roles = "roles.toml"
 ```
 
 El módulo recibe el texto de `command.arguments` y estos miembros de solo lectura, válidos durante la llamada.
@@ -792,12 +799,11 @@ El módulo recibe el texto de `command.arguments` y estos miembros de solo lectu
 | `player:has_permission("player.move")` | Booleano que consulta un permiso concreto del jugador en el mundo actual. Un permiso conocido que la cuenta no tiene devuelve `false`. Un nombre de permiso desconocido produce un error. |
 | `command.target` | Nombre del personaje resuelto por el servidor para el traslado administrativo, o `nil` para el viaje propio. |
 | `command.destination` | Vista del destino resuelto con `map` (nombre canónico como cadena) y las coordenadas enteras `x` e `y`. |
+| `return command:allow_with_zen_cost(zen)` | Propone un débito para el viaje propio. Acepta enteros de 0 a 4.294.967.295. |
 
-Este módulo exige nivel 20 para viajar y muestra cómo consultar el modo GM y el permiso en una regla. Otro mundo puede cambiar el nivel o seleccionar un módulo con condiciones propias, por ejemplo restringir los viajes a ciertos mapas.
+El módulo de referencia de 1.02i exige nivel 50 y 2.000 Zen en Lorencia y Noria. Magic Gladiator puede viajar a partir del nivel 32 según la fórmula entera del servidor original. Cada mundo puede editar el nivel, el precio y los mapas disponibles. En los módulos de traslado, usá el destino resuelto para aplicar las condiciones del mapa. [Ejemplo de MUna](../../examples/move.luau)
 
 ```luau
-local minimum_travel_level = 20
-
 MUna.on_command("move", function(player, command)
     if command.target ~= nil then
         if player.gm_active and player:has_permission("player.move") then
@@ -806,14 +812,19 @@ MUna.on_command("move", function(player, command)
         return command:deny("Activá el modo GM y verificá el permiso de traslado.")
     end
 
-    if player.level < minimum_travel_level then
-        return command:deny("Necesitás nivel " .. minimum_travel_level .. " para viajar.")
+    local level = if player.class.key == "magic_gladiator" then 32 else 50
+    local zen = 2000
+    if player.level < level then
+        return command:deny("Necesitás nivel " .. level .. " para viajar.")
     end
-    return command:allow()
+    if player.zen < zen then
+        return command:deny("Necesitás " .. zen .. " Zen para viajar.")
+    end
+    return command:allow_with_zen_cost(zen)
 end)
 ```
 
-`mu-world` verifica la habilitación, el modo GM y el permiso exigidos por cada forma antes de llamar a Lua. El listener puede imponer condiciones adicionales. Antes de ejecutar un `allow()`, el servidor vuelve a comprobar la autorización, la sesión del actor, la identidad y sesión del destinatario y la validez del destino. Solo entonces actualiza la posición y notifica a los clientes. Los intentos administrativos quedan registrados con actor, destinatario, destino solicitado y resultado.
+Cuando un mundo habilita `/move`, `mu-world` exige un listener registrado. El servidor verifica la habilitación, el modo GM y el permiso exigidos por cada forma antes de llamar a Lua. Vuelve a comprobar la autorización y las conexiones antes de aplicar el resultado. En el viaje propio, confirma el débito y el destino juntos antes de actualizar al cliente. En el traslado administrativo, conserva el saldo y registra actor, destinatario, destino solicitado y resultado.
 
 ## Colores del chat por generación
 
