@@ -13,7 +13,7 @@ Choose the relevant skill for the task. Codex reads `.agents/skills`. Claude Cod
 | Task | Skill |
 |---|---|
 | Design starter kits, per-world aliases, command filters or reset policies | [muna-rules](.agents/skills/muna-rules/SKILL.md) |
-| Change scoped Rust views, listener contracts or editor declarations | [muna-bindings](.agents/skills/muna-bindings/SKILL.md) |
+| Change scoped Rust views, catalog methods, listeners or editor declarations | [muna-bindings](.agents/skills/muna-bindings/SKILL.md) |
 | Adapt Lua to Luau, diagnose unavailable globals or refine optional types | [muna-luau](.agents/skills/muna-luau/SKILL.md) |
 | Test Luau policies through Rust or isolate a misleading failure | [muna-luau-testing](.agents/skills/muna-luau-testing/SKILL.md) |
 | Review a Luau diff for changed behavior, scope or compatibility | [muna-luau-review](.agents/skills/muna-luau-review/SKILL.md) |
