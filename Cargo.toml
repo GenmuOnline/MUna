@@ -1,0 +1,13 @@
+[package]
+name = "muna"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+description = "Scoped Luau starter rules for a Rust host"
+publish = false
+
+[dependencies]
+mlua = { version = "=0.12.3", features = ["luau"] }
+
+[lints.rust]
+unsafe_code = "forbid"
