@@ -10,7 +10,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 
 | Perfil | Módulo de ejemplo | Entrada desde Rust | Declaraciones para el editor |
 |---|---|---|---|
-| Equipo inicial | [welcome](examples/welcome.luau) | `Module::prepare_kit` o `Module::run` | `declarations` |
+| Equipo inicial | [welcome](examples/welcome.luau) | `Module::prepare_kit` | `declarations` |
 | Comandos | [commands](examples/commands.luau) | `CommandRegistry::prepare`, `resolve` y `CommandRequest::execute` | `command_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 
@@ -61,7 +61,7 @@ Un módulo de kits registra exactamente una función al cargarse. Puede omitir a
 
 ## Contrato de kits
 
-`Module::prepare_kit` recibe un `Catalog` con nombres de clase y definiciones que implementan `ItemDefinition`. La durabilidad base usa un byte. La consulta de fuerza delega el cálculo al anfitrión y recibe el nivel como entero de 0 a 255. El resultado es una lista privada de `StarterGrant` con la línea de cada llamada a `kit:add`. Ante un error se descarta entera. El anfitrión indica cuántas copias quedan para la clase y descuenta las que acepte antes de evaluar el módulo siguiente. La entrada original `Module::run` permite prestar vistas propias mediante `StarterArgs`.
+`Module::prepare_kit` recibe un `Catalog` con nombres de clase y definiciones que implementan `ItemDefinition`. La durabilidad base usa un byte. La consulta de fuerza delega el cálculo al anfitrión y recibe el nivel como entero de 0 a 255. El resultado es una lista privada de `StarterGrant` con la línea de cada llamada a `kit:add`. Ante un error se descarta entera. El anfitrión indica cuántas copias quedan para la clase y descuenta las que acepte antes de evaluar el módulo siguiente.
 
 ### Contrato que debe ofrecer el adaptador
 
@@ -77,13 +77,20 @@ Los ajustes opcionales son `level` (0), `durability` (máximo válido), `count` 
 
 ## Uso desde Rust
 
-1. Delimitá la cantidad de archivos y bytes de texto antes de leerlos. Usá un plazo absoluto de tipo `Instant` para toda la revisión.
-2. Llamá una vez a `Module::compile(name, source, deadline)` por texto. El motor conserva el bytecode en privado.
-3. Llamá a `module.run(memory_bytes, deadline, bind)` por cada clase. La función `bind` recibe la VM y un ámbito de `muna::mlua` donde puede prestar definiciones y métodos. Devuelve `StarterArgs`. El motor sella las tres tablas superiores. El adaptador protege los miembros internos, valida la identidad de cada referencia y limita los pedidos antes de reservar memoria.
-4. Descartá la revisión completa ante un error de cualquier clase. El error incluye archivo, fase y línea cuando Luau la informa. El servidor es el único responsable de publicar una revisión y de crear los ejemplares.
-5. Generá el archivo de ayuda para el editor con `muna::declarations(classes, items)`, usando las claves de la generación validada. La función ordena y deduplica los nombres. Luau no admite propiedades con NUL.
+Para integrar los kits en `mu-server`, delimitá la cantidad de archivos y bytes antes de leerlos. Fijá un plazo absoluto de tipo `Instant` para toda la revisión. Compilá cada módulo una vez y reutilizalo para preparar la propuesta de cada clase.
 
-[Las pruebas del contrato](tests/starter.rs) muestran un anfitrión mínimo con referencias prestadas. Solo implementa las operaciones que usan esos ejemplos. No hace falta una base de datos ni una copia del servidor para ejecutarlas.
+```rust
+let module = muna::Module::compile(name, source, deadline)?;
+let grants = module.prepare_kit(catalog, class, remaining, memory_bytes, deadline)?;
+```
+
+Pasá el catálogo de la generación, el cupo restante de la clase y el presupuesto de memoria de la VM. El adaptador valida los `StarterGrant` con las reglas del servidor y descuenta las copias aceptadas antes de evaluar el siguiente módulo. Publicá la revisión cuando pasen todas las clases. Ante un error, descartá la candidata completa. El error incluye archivo, fase y línea cuando Luau la informa. [Ejemplo con un catálogo mínimo](tests/catalog.rs)
+
+Generá la ayuda del editor con `muna::declarations(classes, items)` a partir de las claves de la generación validada. La función ordena y deduplica los nombres. Luau no admite propiedades con NUL.
+
+### API de bajo nivel
+
+La API 1 ofrece `Module::run(memory_bytes, deadline, bind)` a los adaptadores que construyen sus propias vistas. `bind` recibe la VM y un ámbito de `muna::mlua` para prestar definiciones y métodos, y devuelve `StarterArgs`. MUna sella las tres tablas superiores. El adaptador protege sus miembros, valida las referencias y limita los pedidos antes de reservar memoria. [Pruebas con vistas prestadas](tests/starter.rs)
 
 ## Aislamiento y límites
 
