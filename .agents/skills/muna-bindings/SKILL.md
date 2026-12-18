@@ -45,7 +45,7 @@ The [executable host](../../../examples/listeners.rs) shows what a caller must p
 
 ### When a script runs but editor types fail
 
-Use the generated [profile](../../../docs/README.md#elegir-el-perfil-del-editor) in isolation. With `command_declarations(classes)` saved as `commands.d.luau`, run `luau-lsp analyze --platform standard --definitions commands.d.luau examples/commands.luau`. Version 1.71.0 reports unknown `Player` and `PlayerCommand` annotations with the current file-local aliases. Recheck alias visibility in the analyzer before changing a getter. A successful syntax parse alone cannot verify editor support.
+Generate a fresh [profile for the bundled scripts](../../../docs/README.md#elegir-el-perfil-del-editor). For `Unknown type 'Player'` or `'PlayerCommand'`, check that the editor loaded the command definitions alone. Both aliases must use `export type` to be visible outside the definition file. A reference inside `declare MUna` alone only proves the name resolved there. Verify `player.level` and `command:reply` in a typed callback. Check `cargo test --locked --test editor` and analyze the examples with `luau-lsp`. If a script runs but completion fails, check generated aliases and editor configuration before changing a runtime getter.
 
 ## Common mistakes
 

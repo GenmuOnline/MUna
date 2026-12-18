@@ -1,14 +1,14 @@
-type CharacterClass = {
+export type CharacterClass = {
     read key: string,
 }
 
-type ItemDefinition = {
+export type ItemDefinition = {
     read key: string,
     read durability: number,
     read required_strength: (self: ItemDefinition, level: number) -> number,
 }
 
-type StarterOptions = {
+export type StarterOptions = {
     skill: number?,
     luck: number?,
     additional: number?,
@@ -16,7 +16,7 @@ type StarterOptions = {
     wing_special: number?,
 }
 
-type StarterSettings = {
+export type StarterSettings = {
     level: number?,
     durability: number?,
     options: StarterOptions?,
@@ -24,7 +24,7 @@ type StarterSettings = {
     slot: number?,
 }
 
-type StarterKit = {
+export type StarterKit = {
     read class: CharacterClass,
     read add: (self: StarterKit, item: ItemDefinition, settings: StarterSettings?) -> (),
 }

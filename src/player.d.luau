@@ -1,12 +1,12 @@
-type CharacterClass = { read key: string }
-type Stats = {
+export type CharacterClass = { read key: string }
+export type Stats = {
     read strength: number,
     read agility: number,
     read vitality: number,
     read energy: number,
     read command: number?,
 }
-type Character = {
+export type Character = {
     read name: string,
     read class: CharacterClass,
     read level: number,
@@ -16,4 +16,4 @@ type Character = {
     read unspent_points: number,
     read stats: Stats,
 }
-type Player = Character & { read world: number }
+export type Player = Character & { read world: number }

@@ -1,4 +1,5 @@
-local function on_reset(player, reset)
+--!strict
+local function on_reset(player: Player, reset: Reset): ()
     if player.level < 400 then
         return reset:deny("Necesitás nivel 400.")
     end

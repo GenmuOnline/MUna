@@ -1,0 +1,18 @@
+//! Print a single editor profile for the bundled examples.
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let classes = &["dark_lord", "fairy_elf"];
+    let items = &["kris", "ring_of_warrior_40", "ring_of_warrior_80"];
+    let profile = match std::env::args().nth(1).as_deref() {
+        Some("starter") => muna::declarations(classes, items),
+        Some("commands") => muna::command_declarations(classes),
+        Some("reset") => muna::reset_declarations(classes),
+        _ => {
+            eprintln!("Usage: cargo run --example declarations -- <starter|commands|reset>");
+            return ExitCode::FAILURE;
+        }
+    };
+    print!("{profile}");
+    ExitCode::SUCCESS
+}
