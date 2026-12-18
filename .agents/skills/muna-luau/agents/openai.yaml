@@ -1,0 +1,4 @@
+interface:
+  display_name: "MUna Luau"
+  short_description: "Write typed listeners with the available globals"
+  default_prompt: "Use $muna-luau to adapt a Lua snippet to the selected MUna profile and check its types."
