@@ -1,12 +1,12 @@
 # MUna · Reglas en Luau para MU Server
 
-> **Diseño compartido del 18 de diciembre de 2026.** Esta copia conserva el [documento original de mu-server](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/muna.md). Los pasos de integración y las rutas del servidor corresponden a ese repositorio. Consultá la [guía de MUna](../README.md) para distinguir los perfiles disponibles de las propuestas.
+> **Diseño compartido del 18 de diciembre de 2026.** Este documento continúa el diseño original de mu-server. Los pasos de integración y las rutas del servidor corresponden a ese repositorio. Consultá la guía de MUna para distinguir los perfiles disponibles de las propuestas. [Diseño original](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/muna.md) · [Guía de MUna](../README.md)
 
 **Borrador para revisión.** El dueño eligió diseñar `GenmuOnline/MUna` como repositorio separado, con el motor y los contratos en Rust y un adaptador en `mu-server`. El [primer contrato de kits](planes/2026-12-18-muna.md#m1--ejecutar-un-módulo-con-un-único-contrato) se probó en una biblioteca independiente. La [segunda entrega](#listeners-por-ámbito) incluye kits tipados, comandos y reset. El motor está en revisión en [GenmuOnline/MUna](https://github.com/GenmuOnline/MUna). Faltan el adaptador, la recarga y las pruebas en el servidor.
 
 La primera regla prepara el equipo de los personajes nuevos. El administrador escribe qué agregar, a qué clases y en qué mundos. **Puede ver cómo queda cada mochila antes de activar el cambio.** El mundo calcula los kits al cargar las reglas y vuelve a usarlos en cada alta. Así se puede cambiar una campaña en caliente sin ejecutar Luau por jugador.
 
-[Decisiones y estado](#decisiones-y-estado) · [Uso y alcance](#cómo-se-configura) · [Modelo de objetos](#modelo-de-objetos-de-muna) · [Objetos disponibles](#qué-puede-hacer-el-script) · [Recarga](#cómo-se-publica-una-revisión) · [Propiedades y retiro](#cómo-crece-el-catálogo) · [Eventos y premios](#eventos-y-premios-en-muna) · [Cajas por servidor](#probabilidades-de-las-cajas-por-servidor) · [Listeners](#listeners-por-ámbito) · [Comandos](#comandos-de-jugador) · [Alias](#alias-por-comando) · [Chat](#colores-del-chat-por-generación) · [Precio de /post](#nivel-y-costo-de-post) · [Plan de implementación](planes/2026-12-18-muna.md)
+[Decisiones y estado](#decisiones-y-estado) · [Uso y alcance](#cómo-se-configura) · [Modelo de objetos](#modelo-de-objetos-de-muna) · [Objetos disponibles](#qué-puede-hacer-el-script) · [Recarga](#cómo-se-publica-una-revisión) · [Propiedades y retiro](#cómo-crece-el-catálogo) · [Eventos y premios](#eventos-y-premios-en-muna) · [Cajas por servidor](#probabilidades-de-las-cajas-por-servidor) · [Listeners](#listeners-por-ámbito) · [Comandos](#comandos-de-jugador) · [Alias](#alias-por-comando) · [Traslados](#traslados-con-move) · [Chat](#colores-del-chat-por-generación) · [Precio de /post](#nivel-y-costo-de-post) · [Plan de implementación](planes/2026-12-18-muna.md)
 
 ## Decisiones y estado
 
@@ -25,6 +25,7 @@ Actualización del 18 de diciembre de 2026. La columna central reúne las elecci
 | `/post` | Nivel mínimo y precio por servidor, fijo o calculado mediante una fórmula editable. Ante rechazo, aviso privado azul donde aparece `Leaving in…`, con el motivo y sin cobro. | [Configuración y fórmula](#nivel-y-costo-de-post) probadas fuera del juego. Faltan difusión, confirmación económica y ensayo en el cliente. |
 | Alias | Cada comando de jugador puede tener varios nombres. Todos comparten la función, los permisos y los límites del comando original. | [Sintaxis y configuración por mundo](#alias-por-comando) probadas con entradas tipadas. La lectura de TOML le corresponde al adaptador. |
 | `/reset` | Registro por nombre con `MUna.on_command`. El comando y el NPC comparten la regla de Lua. La [regla principal](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/resets.md#regla-principal-en-lua-para-volver-a-repartir) restaura los atributos iniciales de la clase y entrega puntos para repartir sin salir del juego. Cada mundo define su fórmula. Cobro y cambios se confirman juntos. | [Listener](#un-reset-con-una-sola-regla) probado en la biblioteca y [medición de PostgreSQL](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/evidencia/resets-mundos-rapidos.md) aislada. Quedan abiertas las reglas para puntos excedentes y equipo incompatible. |
+| `/move` | Viaje propio por nombre o número de mapa. Traslado de otro personaje a una celda con modo GM y permiso por mundo. Cada mundo puede elegir sus condiciones en Luau. | [Contrato propuesto](#traslados-con-move) para una entrega posterior a M2. |
 | Clientes | Conservar los objetivos de ediciones originales de Webzen, mundos que mezclan temporadas y extensiones negociadas para un cliente propio dentro de su generación. | [Backlog de #117](https://github.com/GenmuOnline/mu-server/blob/4ea81b0a1ab79330e4c49ae728c83744f007cba2/docs/specs/backlog.md). Cada perfil documenta la disposición y los bytes reservados de sus mensajes. La compatibilidad se prueba por cliente. |
 
 ## Cómo se configura
@@ -758,6 +759,61 @@ En ese mundo sirven `/reset` y `/rr`. Se retiran `/renacer` y `/lvl`. Si `/post`
 **Una sola ejecución por pedido.** Rust resuelve el nombre completo antes de verificar permisos y llamar a la función. M2 convierte a minúsculas las letras ASCII del nombre. El adaptador debe aplicar el mismo criterio a los nombres reservados. Conserva los argumentos según `command.arguments`. Así, `/rr ahora` recibe el mismo rechazo que `/reset ahora`. El servidor usa el nombre original para verificar permisos y límites, registrar la operación y controlar el cobro. Mientras haya un reset pendiente para el personaje, ni otro alias ni el NPC pueden iniciar un segundo reset. Un alias tampoco habilita un comando desactivado.
 
 **Al cargar o recargar.** Cada alias es un nombre sin barra, espacios ni argumentos. Se asocia directamente al comando original. Se rechazan los nombres vacíos, los reservados, los destinos desconocidos y los alias de otros alias. Se validan todas las listas efectivas del mundo contra los nombres originales y entre sí. Una repetición o colisión después de normalizar, incluso dentro de una lista, señala las dos declaraciones y deja vigente la revisión anterior. Una recarga válida retira los alias eliminados para los pedidos nuevos.
+
+### Traslados con /move
+
+El adaptador de `mu-world` resuelve las dos formas del comando. Cada alias conserva la misma sintaxis, condiciones y permisos.
+
+| Ejemplo | Acción |
+|---|---|
+| `/move lorencia` o `/move 0` | El jugador viaja al punto de llegada que el mundo haya configurado para ese mapa. El nombre y el número se resuelven en la generación activa. Ambos identifican a Lorencia en el ejemplo de 1.02i. |
+| `/move Ana lorencia 125 130` | Un GM autorizado traslada a Ana, conectada en el mismo mundo, a la celda `(125, 130)` de Lorencia si el destino es válido. |
+
+La forma de un argumento es de viaje propio. La de cuatro argumentos siempre exige autorización de GM, incluso si el nombre es el del propio GM. Una cantidad distinta de argumentos se rechaza con la sintaxis de uso. Rust resuelve el mapa y valida el punto de llegada o las coordenadas enteras, los límites y las celdas transitables antes de exponer el destino al script.
+
+Cada mundo puede habilitar cada forma y seleccionar su módulo. En este TOML de ejemplo se habilitan ambas. Para autorizar el traslado a coordenadas, el operador agrega el permiso propuesto `player.move` a los roles que correspondan en `roles.toml` y asigna esos roles a las cuentas con el alcance del mundo. El comando administrativo exige además `/gm on`. Con `/gm off`, el personaje puede seguir usando el viaje propio bajo las mismas condiciones que cualquier jugador. [Administradores y GM](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/administradores.md)
+
+```toml
+[commands.move]
+module = "move.luau"
+
+[commands.move.travel]
+enabled = true
+
+[commands.move.staff]
+enabled = true
+```
+
+El módulo recibe el texto de `command.arguments` y estos miembros de solo lectura, válidos durante la llamada.
+
+| Miembro propuesto | Valor |
+|---|---|
+| `player.gm_active` | Booleano que indica si el modo GM está activo y habilitado para el jugador en ese mundo. |
+| `player:has_permission("player.move")` | Booleano que consulta un permiso concreto del jugador en el mundo actual. Un permiso conocido que la cuenta no tiene devuelve `false`. Un nombre de permiso desconocido produce un error. |
+| `command.target` | Nombre del personaje resuelto por el servidor para el traslado administrativo, o `nil` para el viaje propio. |
+| `command.destination` | Vista del destino resuelto con `map` (nombre canónico como cadena) y las coordenadas enteras `x` e `y`. |
+
+Este módulo exige nivel 20 para viajar y muestra cómo consultar el modo GM y el permiso en una regla. Otro mundo puede cambiar el nivel o seleccionar un módulo con condiciones propias, por ejemplo restringir los viajes a ciertos mapas.
+
+```luau
+local minimum_travel_level = 20
+
+MUna.on_command("move", function(player, command)
+    if command.target ~= nil then
+        if player.gm_active and player:has_permission("player.move") then
+            return command:allow()
+        end
+        return command:deny("Activá el modo GM y verificá el permiso de traslado.")
+    end
+
+    if player.level < minimum_travel_level then
+        return command:deny("Necesitás nivel " .. minimum_travel_level .. " para viajar.")
+    end
+    return command:allow()
+end)
+```
+
+`mu-world` verifica la habilitación, el modo GM y el permiso exigidos por cada forma antes de llamar a Lua. El listener puede imponer condiciones adicionales. Antes de ejecutar un `allow()`, el servidor vuelve a comprobar la autorización, la sesión del actor, la identidad y sesión del destinatario y la validez del destino. Solo entonces actualiza la posición y notifica a los clientes. Los intentos administrativos quedan registrados con actor, destinatario, destino solicitado y resultado.
 
 ## Colores del chat por generación
 
