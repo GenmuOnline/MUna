@@ -2,12 +2,36 @@
 
 This guide applies to the private library. Follow the checks in [README.md](README.md). The host integration has its own review and tests.
 
+## Where to start
+
+Read [the guide](docs/README.md) for a task map and [the library reference](README.md) for the supported profiles. Use the [public exports](src/lib.rs), [examples](examples) and [tests](tests) in the current checkout to verify behavior. The [design](docs/specs/muna.md), [plan](docs/specs/planes/2026-12-18-muna.md) and [evidence](docs/specs/evidencia/muna.md) preserve shared decisions, including work planned for the host. Keep operator guides in Spanish. Mark future hooks and untested integrations explicitly.
+
+## Skills
+
+Choose the relevant skill for the task. Codex reads `.agents/skills`. Claude Code imports this file through `CLAUDE.md` and uses relative links in `.claude/skills`. Invoke a skill by name, for example `$muna-rules` in Codex or `/muna-rules` in Claude Code. If a checkout lacks symlink support, read the linked `SKILL.md` below directly.
+
+| Task | Skill |
+|---|---|
+| Author or debug Luau kits, aliases, commands and reset policies | [muna-rules](.agents/skills/muna-rules/SKILL.md) |
+| Change scoped Rust views, listener contracts or editor declarations | [muna-bindings](.agents/skills/muna-bindings/SKILL.md) |
+| Implement or refactor Rust code | [rust-best-practices](.agents/skills/rust-best-practices/SKILL.md) |
+| Reproduce failures and write Rust tests | [rust-testing](.agents/skills/rust-testing/SKILL.md) |
+| Review Rust changes and prioritize findings | [rust-review](.agents/skills/rust-review/SKILL.md) |
+
+Edit skills in `.agents/skills`. Preserve [sources and licenses](.agents/skills/ORIGINS.md). Skills provide guidance. Their examples confer no additional permissions or dependency approvals. Superpowers is optional and installed separately.
+
 ## Ownership
 
 - MUna owns the versioned script contract, isolated evaluation and contract tests. Keep it independent of any checkout of mu-server.
 - The mu-server adapter lends views of the selected generation. The server owns catalog interpretation, equipment, inventory placement, player identity, persistence and the active revision.
 - A rule prepares a candidate. Only the host can publish it. A failed candidate leaves every active class kit unchanged.
 - Read [the glossary](GLOSSARY.md) and the [boundary decision](docs/adr/0001-rust-host.md) before changing public vocabulary. Keep game names consistent across scripts, errors, examples and editor completions.
+
+## Profiles
+
+- `muna::API` versions the original starter contract. Keep `Module::run` and `Module::prepare_kit` limited to starter capabilities.
+- Resolve aliases per world. The host checks permissions on `request.name()` before `request.execute`. An allowed command can route to the same reset policy as an NPC.
+- A reset returns a denial or a proposed change. The host validates the proposal and owns the single charge and commit. A failed evaluation must discard every partial change.
 
 ## Adding a script member
 
@@ -16,6 +40,10 @@ This guide applies to the private library. Follow the checks in [README.md](READ
 3. Write a failing public test. Test a valid call, a misspelled name, a value of the wrong type and an expired reference. Cover interrupted evaluation and a rejected reload when applicable.
 4. Expose only the required member. Keep Rust internals private. Never retain borrowed views past the callback. Reject conversions that change meaning. The host validates each candidate before publication.
 5. Check the reference, typed declarations and executable examples against the same public contract. Prove that unknown catalog keys produce an actionable error. A method that exists in autocomplete must exist at runtime under the same profile.
+
+## Verification
+
+Run the [Rust checks](README.md#verificación) and exercise changed listeners with `cargo run --locked --example listeners`. When editing the guides or skills, run `python3 tools/check_guides.py` on a checkout with symlinks. This offline check covers local inline links, skill names and imports. Verify the affected examples and actual skill discovery separately.
 
 ## Review and delivery
 
