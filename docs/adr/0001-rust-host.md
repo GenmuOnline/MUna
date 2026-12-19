@@ -20,6 +20,6 @@ Diseñar GenmuOnline/MUna como biblioteca independiente en Rust para el contrato
 
 ## Consecuencias
 
-La dependencia va del adaptador al motor. El servidor fija una revisión y verifica que funcione con el motor habilitado y deshabilitado. Una versión de la API de scripts no identifica por sí sola una revisión del código ni una generación del juego. La implementación de Luau requiere una herramienta de compilación de C++ aunque la interfaz se escriba en Rust.
+La dependencia va del adaptador al motor. El servidor fija una revisión de MUna como dependencia requerida de `mu-world`. Cada mundo activa los módulos de sus sistemas. El adaptador se verifica con y sin módulos activos. Una versión de la API de scripts no identifica por sí sola una revisión del código ni una generación del juego. La implementación de Luau requiere una herramienta de compilación de C++ aunque la interfaz se escriba en Rust.
 
 Revisar la decisión si aparece un segundo anfitrión que necesita compartir otra interfaz nativa, o si la coordinación de versiones impide desplegar cambios compatibles.
