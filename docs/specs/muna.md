@@ -6,7 +6,7 @@
 
 La primera regla prepara el equipo de los personajes nuevos. El administrador escribe qué agregar, a qué clases y en qué mundos. **Puede ver cómo queda cada mochila antes de activar el cambio.** El mundo calcula los kits al cargar las reglas y vuelve a usarlos en cada alta. Así se puede cambiar una campaña en caliente sin ejecutar Luau por jugador.
 
-[Decisiones y estado](#decisiones-y-estado) · [Uso y alcance](#cómo-se-configura) · [Modelo de objetos](#modelo-de-objetos-de-muna) · [Objetos disponibles](#qué-puede-hacer-el-script) · [Recarga](#cómo-se-publica-una-revisión) · [Propiedades y retiro](#cómo-crece-el-catálogo) · [Eventos y premios](#eventos-y-premios-en-muna) · [Cajas por servidor](#probabilidades-de-las-cajas-por-servidor) · [Listeners](#listeners-por-ámbito) · [Comandos](#comandos-de-jugador) · [Alias](#alias-por-comando) · [Traslados](#traslados-con-move) · [Chat](#colores-del-chat-por-generación) · [Precio de /post](#nivel-y-costo-de-post) · [Plan de implementación](planes/2026-12-18-muna.md)
+[Decisiones y estado](#decisiones-y-estado) · [Uso y alcance](#cómo-se-configura) · [Modelo de objetos](#modelo-de-objetos-de-muna) · [Objetos disponibles](#qué-puede-hacer-el-script) · [Recarga](#cómo-se-publica-una-revisión) · [Propiedades y retiro](#cómo-crece-el-catálogo) · [Eventos y premios](#eventos-y-premios-en-muna) · [Cajas por servidor](#probabilidades-de-las-cajas-por-servidor) · [Listeners](#listeners-por-ámbito) · [Comandos](#comandos-de-jugador) · [Alias](#alias-por-comando) · [Traslados](#traslados-con-move) · [Chat](#colores-del-chat-por-generación) · [Precio de /post](#nivel-y-costo-de-post) · [Salida del personaje](#salida-del-personaje) · [Plan de implementación](planes/2026-12-18-muna.md)
 
 ## Decisiones y estado
 
@@ -23,6 +23,7 @@ Actualización del 18 de diciembre de 2026. La columna central reúne las elecci
 | Eventos y cajas | Reglas de premio editables. Rust valida y registra el resultado. Modelos A por apertura y B dentro del grupo, con B por defecto para cajas. | [Premios](#eventos-y-premios-en-muna) y [cajas](#probabilidades-de-las-cajas-por-servidor) en diseño. La combinación Ancient y Excellent depende del perfil. |
 | Chat y GM | Cada canal elige su color desde Lua sobre la paleta disponible. Sin comando de color. Nombre y mundo provienen del servidor. La marca de GM exige el permiso del mundo y el modo activo. | [Reglas de presentación](#colores-del-chat-por-generación) probadas con objetos de ejemplo. Verificar estilos y encabezado en cada cliente. |
 | `/post` | Nivel mínimo y precio por servidor, fijo o calculado mediante una fórmula editable. Ante rechazo, aviso privado azul donde aparece `Leaving in…`, con el motivo y sin cobro. | [Configuración y fórmula](#nivel-y-costo-de-post) probadas fuera del juego. Faltan difusión, confirmación económica y ensayo en el cliente. |
+| Salida del personaje | Un módulo opcional puede proponer la duración y el texto de la cuenta regresiva. Cada mundo configura el plazo de decisión y el máximo que puede pedir Luau. | [Contrato de salida](#salida-del-personaje) en el plan. Implementación y medición pendientes. |
 | Alias | Cada comando de jugador puede tener varios nombres. Todos comparten la función, los permisos y los límites del comando original. | [Sintaxis y configuración por mundo](#alias-por-comando) probadas con entradas tipadas. La lectura de TOML le corresponde al adaptador. |
 | `/reset` | Registro por nombre con `MUna.on_command`. El comando y el NPC comparten la regla de Lua. La [regla principal](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/resets.md#regla-principal-en-lua-para-volver-a-repartir) restaura los atributos iniciales de la clase y entrega puntos para repartir sin salir del juego. Cada mundo define su fórmula. Cobro y cambios se confirman juntos. | [Listener](#un-reset-con-una-sola-regla) probado en la biblioteca y [medición de PostgreSQL](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/evidencia/resets-mundos-rapidos.md) aislada. Quedan abiertas las reglas para puntos excedentes y equipo incompatible. |
 | `/move` | Viaje propio por nombre o número de mapa con nivel y precio editables en Luau. Traslado a una celda con modo GM y permiso por mundo. | [Contrato](#traslados-con-move) y [bindings de MUna](https://github.com/GenmuOnline/MUna/pull/9). La integración y la prueba en el cliente se verifican por separado. |
@@ -577,6 +578,7 @@ Se eligió preparar todos los contratos por etapas. El administrador registra un
 | M2 | `on_reset` | Jugador y cambios propuestos. Una sola política por mundo para el comando y el NPC. |
 | Siguiente | `on_chat`, `on_post_price` | Presentación por canal y cálculo del precio en módulos separados. |
 | Posterior | `on_win`, `on_box_open` | Ganador confirmado o apertura concreta, con los grupos del mundo. |
+| Posterior | `on_exit_request` | Cuenta regresiva para una [salida solicitada desde el menú](#salida-del-personaje). |
 | Al definir cada sistema | `on_login`, `on_logout`, `on_level_up`, `on_death`, `on_kill`, `on_item_use` | Acordar el momento, los datos prestados, si admite rechazo y cómo se prueba antes de exponerlo al editor. |
 
 **Estado de M2.** La [prueba local de la biblioteca](evidencia/muna.md#bindings-y-listeners-de-m2) usa tres perfiles separados. `declarations` genera las firmas de kits, `command_declarations` las de comandos y `reset_declarations` las de reset. Cada llamada usa una VM nueva. El anfitrión controla qué perfil corresponde al archivo. Las tareas del [plan por etapas](planes/2026-12-18-muna.md#m2--bindings-y-listeners-por-etapas) distinguen el motor de la conexión con el juego.
@@ -954,6 +956,53 @@ La biblioteca independiente permite comprobar el registro con `Module::validate_
 6. Validar el archivo y la fórmula en una revisión candidata antes de publicarlos. La siguiente solicitud toma la nueva revisión. Ante un error de preparación sigue activa la anterior. El plan deja pendiente definir el alcance de difusión de `/post` y la persistencia de la ventana durante un reinicio.
 
 **Alternativa de API en estudio.** Un registro especializado `MUna.on_post(function(player, post) … end)` podría reunir las condiciones y responder con `post:deny(motivo)` o `post:allow()`. También se sugirieron `post:set_price` y `post:set_color`. Antes de incorporar esos métodos hay que decidir qué regla es dueña de cada valor. Los ejemplos de este diseño mantienen una sola fórmula de precio en `on_post_price` y una presentación en `on_chat`. En cualquier modelo, Rust conserva el cobro y la entrega única. Los futuros registros `on_trade` y `on_warp` se evaluarán cuando haya un caso concreto.
+
+## Salida del personaje
+
+El administrador puede configurar por mundo un módulo para ajustar la cuenta regresiva al cerrar el juego, volver a la lista de personajes o volver a la lista de mundos. En 1.02i corresponden a los modos 0, 1 y 2 de `F1 02`. Volver a la lista de personajes conserva la sesión autenticada en el mundo. La pérdida de conexión sigue el flujo de reconexión y el apagado administrativo usa su propio temporizador. [Modos del cliente](https://github.com/GenmuOnline/mu-server/blob/a85244073c8c72b2615760eeadb56af6562c1529/docs/specs/evidencia/gameserver.md#f1-02-salir--leído)
+
+### Regla de salida
+
+`MUna.on_exit_request` registra una función en el perfil de salida. Un segundo registro en el mismo módulo invalida la revisión. La función recibe una vista de solo lectura del jugador y el objeto `exit`, ambos limitados a la llamada. `exit.destination` toma uno de los valores `close_game`, `character_select` o `server_list`. En este ejemplo, volver a los personajes tarda al menos tres segundos.
+
+```luau
+MUna.on_exit_request(function(_player, exit)
+    if exit.destination == "character_select" then
+        exit:countdown(3, "Volvés a la selección en {seconds} s")
+    end
+end)
+```
+
+El listener termina sin devolver valores. `exit:countdown(segundos, plantilla)` admite una sola propuesta y el servidor valida juntos los dos valores. La duración es un entero entre 1 y el máximo configurado para el script. La plantilla debe contener `{seconds}` exactamente una vez. Tras sustituirlo por el mayor valor que puede mostrar esa salida, el texto debe caber en 241 bytes en la codificación del cliente y estar libre de NUL. En 1.02i se usa el aviso `0D` de tipo 1. Otros estilos requieren comprobar el perfil que renderiza el aviso. [Validación de avisos](https://github.com/GenmuOnline/mu-server/blob/a85244073c8c72b2615760eeadb56af6562c1529/apps/mu-world/src/config.rs#L216-L234) · [Formato de 1.02i](https://github.com/GenmuOnline/mu-server/blob/a85244073c8c72b2615760eeadb56af6562c1529/crates/protocol/src/profiles/webzen_1_02i/notice.rs#L4-L42)
+
+### Límites por servidor
+
+El archivo que indica `world.content_settings` permite elegir el módulo y los límites. **20 ms y 30 s son los valores iniciales recomendados para la implementación**, sujetos a medición. Si el mundo habilita el módulo y omite uno de los límites, se aplica el valor inicial de ese campo.
+
+```toml
+[muna.exit]
+module = "exit"
+decision_timeout_ms = 20
+max_countdown_seconds = 30
+```
+
+- `decision_timeout_ms` fija un plazo absoluto desde que Rust acepta la solicitud. Incluye la espera en cola, la preparación de la VM, la ejecución y la validación de la propuesta. Los 20 ms representan el 0,4 % de los cinco segundos nativos. El presupuesto de preparación de una revisión se configura por separado.
+- `max_countdown_seconds` limita la duración solicitada por el script. Los 30 s representan seis veces la espera nativa de ejemplo y acotan los avisos por salida. Un mundo con `presence.leave_seconds = 45` conserva esos 45 s cuando usa la salida nativa.
+
+Los límites se configuran como enteros positivos representables por el reloj del servidor. El adaptador rechaza una revisión con límites inválidos. Al omitir el módulo o la propuesta, o ante error, saturación, plazo vencido o datos inválidos, se aplican juntos `presence.leave_seconds` y `presence.leave_notice`. Un valor de Luau fuera de rango invalida la propuesta entera. Cuando la evaluación falla, el servidor registra el motivo, el mundo y el módulo.
+
+### Reloj, recarga y confirmación
+
+Rust reserva una sola salida por personaje activo, fija su destino y captura los ajustes, la revisión y la instantánea del jugador antes de evaluar la regla. Un pedido repetido durante la decisión o la cuenta regresiva conserva el pedido original. El servidor descarta respuestas tardías o de otra sesión o solicitud. Las nuevas revisiones se aplican a pedidos posteriores.
+
+Rust cuenta la duración elegida desde que aceptó la solicitud y envía el primer aviso después de decidir. A partir de ahí, el servidor emite los avisos sucesivos con los segundos restantes redondeados hacia arriba. Si la cuenta ya venció al decidir, pasa directamente al guardado. Al terminar la espera, Rust valida la sesión, guarda el personaje y confirma la transición. La duración es una espera mínima, porque la confirmación también depende del guardado. [Confirmación de salida](https://github.com/GenmuOnline/mu-server/blob/a85244073c8c72b2615760eeadb56af6562c1529/apps/mu-world/src/session/exit.rs#L78-L108) · [Plan de pruebas](planes/2026-12-18-muna.md#salida-del-personaje)
+
+### Ampliaciones posteriores de la salida
+
+- **Reacciones a la salida confirmada.** Diseñar `on_exit_complete` cuando haya una acción concreta, como registrar el regreso a la lista de personajes. La regla recibiría una instantánea con el identificador del personaje y el destino tras confirmar el guardado y publicar la transición. El evento describe lo confirmado por el servidor. Un error del listener se procesa por separado de la transición ya realizada.
+- **Estilos del aviso.** Cada generación podrá exponer a Luau estilos adicionales que se hayan probado en el aviso superior de su cliente. El estilo nativo queda disponible como valor inicial y como alternativa si el perfil receptor carece del estilo elegido.
+
+Las acciones nuevas durante la espera tendrán su propio contrato cuando haya un caso concreto. El [plan](planes/2026-12-18-muna.md#ampliaciones-posteriores-de-la-salida) separa estas ampliaciones de la primera entrega.
 
 ## Qué falta validar y decidir
 
