@@ -995,7 +995,7 @@ Rust cuenta la duración elegida desde que aceptó la solicitud y envía el prim
 
 ### Ampliaciones posteriores de la salida
 
-- **Reacciones a la salida confirmada.** Diseñar `on_exit_committed` cuando haya una acción concreta, como registrar el regreso a la lista de personajes. La regla recibiría una instantánea con el identificador del personaje y el destino tras confirmar el guardado y publicar la transición. El evento describe lo confirmado por el servidor. Un error del listener se procesa por separado de la transición ya realizada.
+- **Reacciones a la salida confirmada.** Diseñar `on_exit_complete` cuando haya una acción concreta, como registrar el regreso a la lista de personajes. La regla recibiría una instantánea con el identificador del personaje y el destino tras confirmar el guardado y publicar la transición. El evento describe lo confirmado por el servidor. Un error del listener se procesa por separado de la transición ya realizada.
 - **Estilos del aviso.** Cada generación podrá exponer a Luau estilos adicionales que se hayan probado en el aviso superior de su cliente. El estilo nativo queda disponible como valor inicial y como alternativa si el perfil receptor carece del estilo elegido.
 
 Las acciones nuevas durante la espera tendrán su propio contrato cuando haya un caso concreto. El [plan](planes/2026-12-18-muna.md#ampliaciones-posteriores-de-la-salida) separa estas ampliaciones de la primera entrega.
