@@ -9,6 +9,7 @@
 //! The original [Module::run] entry point still exposes only starter hooks.
 
 mod catalog;
+mod chat;
 mod commands;
 mod module;
 mod player;
@@ -18,6 +19,10 @@ mod starter;
 mod values;
 
 pub use catalog::{Catalog, ItemDefinition, StarterGrant};
+pub use chat::{
+    ChatChannel, ChatColor, ChatPresentation, ChatProfile, ChatProfileError, ChatSender,
+    PreparedChat, chat_declarations,
+};
 pub use commands::{
     CommandConfig, CommandDecision, CommandRegistry, CommandRequest, MOVE_PERMISSION, MoveContext,
     MoveDecision, MoveDestination, command_declarations, move_command_declarations,

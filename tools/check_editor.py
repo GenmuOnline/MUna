@@ -11,8 +11,50 @@ PROFILES = {
     "commands": ("examples/commands.luau",),
     "move": ("examples/move.luau",),
     "post-price": ("examples/post_price.luau",),
+    "chat": ("examples/chat.luau",),
     "reset": ("examples/reset.luau", "examples/cumulative.luau"),
 }
+
+
+def analyze(declarations, scripts):
+    result = subprocess.run(
+        [
+            "luau-lsp", "analyze", "--platform", "standard",
+            "--no-flags-enabled", "--flag=LuauSolverV2=true",
+            "--definitions", f"@muna={declarations}", *scripts,
+        ],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    print(result.stdout, end="", flush=True)
+    # The analyzer can exit successfully after emitting lint diagnostics.
+    return result.returncode, [
+        line for line in result.stdout.splitlines()
+        if line.strip() and not line.startswith("[INFO] ")
+    ]
+
+
+def check_chat_tokens(declarations):
+    script = "tests/editor/chat-tokens.luau"
+    expected = {
+        2: "Key '__channel' not found in external type 'ChatChannel'",
+        3: "Key '__color' not found in external type 'ChatColor'",
+        4: "Expected this to be 'ChatChannel', but got 'ChatColor'",
+        6: "Expected this to be 'ChatColor', but got 'ChatChannel'",
+    }
+    print("Checking chat token rejections with luau-lsp", flush=True)
+    status, diagnostics = analyze(declarations, (script,))
+    if status != 1 or len(diagnostics) != len(expected) or not all(
+        any(
+            diagnostic.startswith(f"{script}({line},")
+            and diagnostic.endswith(f"TypeError: {message}")
+            for diagnostic in diagnostics
+        )
+        for line, message in expected.items()
+    ):
+        sys.exit("chat: unexpected token rejection diagnostics")
 
 
 def main():
@@ -36,25 +78,11 @@ def main():
             if declarations.stat().st_size == 0:
                 sys.exit(f"{profile}: no declarations generated")
 
-            analysis = subprocess.run(
-                [
-                    "luau-lsp", "analyze", "--platform", "standard",
-                    "--no-flags-enabled", "--flag=LuauSolverV2=true",
-                    "--definitions", f"@muna={declarations}", *examples,
-                ],
-                cwd=ROOT,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            print(analysis.stdout, end="", flush=True)
-            # The analyzer can exit successfully after emitting lint diagnostics.
-            diagnostics = [
-                line for line in analysis.stdout.splitlines()
-                if line.strip() and not line.startswith("[INFO] ")
-            ]
-            if analysis.returncode or diagnostics:
+            status, diagnostics = analyze(declarations, examples)
+            if status or diagnostics:
                 sys.exit(f"{profile}: Luau analysis failed")
+            if profile == "chat":
+                check_chat_tokens(declarations)
 
         for profile in PROFILES:
             name = f"{profile}.d.luau"

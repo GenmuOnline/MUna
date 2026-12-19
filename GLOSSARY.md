@@ -39,3 +39,5 @@ Una persona que administra un mundo prepara el equipo inicial de los personajes.
 **Destino** es el mapa y la celda que el servidor resolvió para un viaje propio o un traslado administrativo.
 
 **Propuesta** reúne los cambios solicitados por una llamada válida. El servidor confirma el resultado una vez que lo valida. El listener puede rechazar la solicitud sin alterar al jugador.
+
+**Paleta** reúne los colores de presentación que la generación y el mundo habilitan para cada canal de chat. `Default` conserva el estilo nativo del canal.

@@ -32,6 +32,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comandos | `muna::command_declarations(classes)` | Jugador y decisión en `on_command` |
 | Traslado | `muna::move_command_declarations(classes)` | `MovePlayer` y `MoveCommand` para el filtro de `/move` |
 | Precio de `/post` | `muna::post_price_declarations()` | `PostPriceContext` y el registro `on_post_price` |
+| Chat | `muna::chat_declarations(&profile)` | Remitente y propuesta visual en `on_chat` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 
 `classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Las declaraciones exportan los tipos que podés nombrar en tus scripts, como `Player` y `PlayerCommand`. El [generador de ejemplo](../examples/declarations.rs) usa las clases y los ítems de prueba. Con Python 3 y `luau-lsp` 1.71.0 en el `PATH`, ejecutá desde la raíz el mismo comando que usa el CI.
@@ -66,7 +67,7 @@ Los tres documentos de `specs/` conservan el diseño compartido en [mu-server #1
 - [Plan por entregas](specs/planes/2026-12-18-muna.md#orden-y-archivos) con el estado de M1 y M2 en la biblioteca y las tareas S1, S2 y S3 en el servidor.
 - [Evidencia y referencias](specs/evidencia/muna.md) con las [pruebas de M2](specs/evidencia/muna.md#bindings-y-listeners-de-m2), la [comparación con Eluna](specs/evidencia/muna.md#qué-aporta-eluna) y los [criterios de diseño modular](specs/evidencia/muna.md#configuración-modular).
 
-El [chat y el precio de las publicaciones](specs/muna.md#colores-del-chat-por-generación), los [premios de eventos](specs/muna.md#eventos-y-premios-en-muna) y las [cajas](specs/muna.md#probabilidades-de-las-cajas-por-servidor) siguen en diseño. Sus ejemplos describen contratos futuros.
+El [perfil de presentación del chat](../README.md#presentación-del-chat) se puede ejecutar con datos de prueba. El [precio de las publicaciones](specs/muna.md#nivel-y-costo-de-post), los [premios de eventos](specs/muna.md#eventos-y-premios-en-muna) y las [cajas](specs/muna.md#probabilidades-de-las-cajas-por-servidor) siguen en diseño. Sus ejemplos describen contratos futuros.
 
 Para saber qué podés ejecutar hoy, usá la [referencia de la biblioteca](../README.md) y las [pruebas de esta revisión](../tests). Una decisión nueva sobre el contrato se documenta aquí. Los cambios en configuración del servidor, persistencia o protocolo corresponden al plan de integración en MU Server.
 

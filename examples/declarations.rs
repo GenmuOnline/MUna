@@ -9,10 +9,16 @@ fn main() -> ExitCode {
         Some("commands") => muna::command_declarations(classes),
         Some("move") => muna::move_command_declarations(classes),
         Some("post-price") => muna::post_price_declarations().to_owned(),
+        Some("chat") => {
+            let profile =
+                muna::ChatProfile::new(&[(muna::ChatChannel::Whisper, &["Default", "Cyan"])])
+                    .expect("valid example chat palette");
+            muna::chat_declarations(&profile)
+        }
         Some("reset") => muna::reset_declarations(classes),
         _ => {
             eprintln!(
-                "Usage: cargo run --example declarations -- <starter|commands|move|reset|post-price>"
+                "Usage: cargo run --example declarations -- <starter|commands|move|post-price|chat|reset>"
             );
             return ExitCode::FAILURE;
         }
