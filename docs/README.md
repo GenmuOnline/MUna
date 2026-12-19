@@ -34,6 +34,8 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Precio de `/post` | `muna::post_price_declarations()` | `PostPriceContext` y el registro `on_post_price` |
 | Chat | `muna::chat_declarations(&profile)` | Remitente y propuesta visual en `on_chat` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
+| Premios | `muna::reward_declarations(items, groups)` | Ganador, grupos de premios y definiciones en `on_win` |
+| Cajas | `muna::box_declarations(items, variants, events)` | Caja, variantes, definiciones y contexto en `on_box_open` |
 
 `classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Las declaraciones exportan los tipos que podés nombrar en tus scripts, como `Player` y `PlayerCommand`. El [generador de ejemplo](../examples/declarations.rs) usa las clases y los ítems de prueba. Con Python 3 y `luau-lsp` 1.71.0 en el `PATH`, ejecutá desde la raíz el mismo comando que usa el CI.
 
@@ -57,7 +59,7 @@ En VS Code, esta configuración de proyecto carga el perfil de comandos con el m
 }
 ```
 
-Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
+Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para presentación del chat, premios y cajas, usá `target/chat.d.luau`, `target/rewards.d.luau` y `target/boxes.d.luau`, respectivamente. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
 
 ## Diseño y próximas entregas
 
@@ -67,7 +69,7 @@ Los tres documentos de `specs/` conservan el diseño compartido en [mu-server #1
 - [Plan por entregas](specs/planes/2026-12-18-muna.md#orden-y-archivos) con el estado de M1 y M2 en la biblioteca y las tareas S1, S2 y S3 en el servidor.
 - [Evidencia y referencias](specs/evidencia/muna.md) con las [pruebas de M2](specs/evidencia/muna.md#bindings-y-listeners-de-m2), la [comparación con Eluna](specs/evidencia/muna.md#qué-aporta-eluna) y los [criterios de diseño modular](specs/evidencia/muna.md#configuración-modular).
 
-El [perfil de presentación del chat](../README.md#presentación-del-chat) se puede ejecutar con datos de prueba. El [precio de las publicaciones](specs/muna.md#nivel-y-costo-de-post), los [premios de eventos](specs/muna.md#eventos-y-premios-en-muna) y las [cajas](specs/muna.md#probabilidades-de-las-cajas-por-servidor) siguen en diseño. Sus ejemplos describen contratos futuros.
+La biblioteca permite probar la [presentación del chat](../README.md#presentación-del-chat), el [precio de las publicaciones](specs/muna.md#nivel-y-costo-de-post), los [premios de eventos](specs/muna.md#eventos-y-premios-en-muna) y las [propuestas de cajas](specs/muna.md#probabilidades-de-las-cajas-por-servidor) con datos de prueba. Su activación y sus efectos en el servidor siguen pendientes de integración.
 
 Para saber qué podés ejecutar hoy, usá la [referencia de la biblioteca](../README.md) y las [pruebas de esta revisión](../tests). Una decisión nueva sobre el contrato se documenta aquí. Los cambios en configuración del servidor, persistencia o protocolo corresponden al plan de integración en MU Server.
 

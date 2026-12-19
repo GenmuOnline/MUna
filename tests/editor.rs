@@ -1,6 +1,9 @@
 //! A type referenced by a listener signature can still be local to the
 //! definition file. Scripts need exported aliases to annotate callbacks.
-use muna::{command_declarations, declarations, post_price_declarations, reset_declarations};
+use muna::{
+    box_declarations, command_declarations, declarations, post_price_declarations,
+    reset_declarations, reward_declarations,
+};
 use std::collections::BTreeSet;
 
 fn assert_profile(profile: &str, hook: &str, names: &[&str]) {
@@ -83,4 +86,45 @@ fn post_price_scripts_can_name_their_callback_types() {
         "post_price",
         &["PostPriceSender", "PostPriceContext"],
     );
+}
+
+#[test]
+fn reward_and_box_profiles_generate_key_only_item_references() {
+    let rewards = reward_declarations(&["kris"], &["weapons"]);
+    assert_profile(
+        &rewards,
+        "win",
+        &[
+            "ItemReference",
+            "Items",
+            "RewardSettings",
+            "Rewards",
+            "Winner",
+        ],
+    );
+    assert!(rewards.contains("read weapons: RewardGroup"));
+
+    let boxes = box_declarations(&["kris"], &["festival"], &["anniversary"]);
+    assert_profile(
+        &boxes,
+        "box_open",
+        &[
+            "ItemReference",
+            "Items",
+            "LootTables",
+            "BoxEvents",
+            "Loot",
+            "BoxEvent",
+            "BoxContext",
+        ],
+    );
+    assert!(boxes.contains("read festival: LootTable"));
+    assert!(boxes.contains("read anniversary: BoxEvent"));
+
+    for profile in [&rewards, &boxes] {
+        assert!(profile.contains("read kris: ItemReference"));
+        assert!(profile.contains("export type ItemReference = { read key: string }"));
+        assert!(!profile.contains("durability"));
+        assert!(!profile.contains("required_strength"));
+    }
 }

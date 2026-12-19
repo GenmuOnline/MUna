@@ -16,8 +16,10 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 | Precio de `/post` | [post_price](examples/post_price.luau) | `Module::validate_post_price` y `Module::post_price` | `post_price_declarations` |
 | Chat | [chat](examples/chat.luau) | `Module::prepare_chat` y `PreparedChat::present` | `chat_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
+| Premios | [grupo](examples/reward-ancient.luau), [ajustes](examples/reward-excellent.luau) o [pieza fija](examples/reward-fixed.luau) | `Module::on_win` | `reward_declarations` |
+| Cajas | [festival y VIP](examples/kundun-event.luau) | `Module::on_box_open` | `box_declarations` |
 
-Cada perfil tiene su propio archivo de tipos. Generá uno con las claves de la generación para el módulo que editás. La API de kits sigue limitada a `MUna.on_starter`. M2 agrega los siguientes perfiles en la biblioteca. El llamador elige uno por ejecución y suministra un plazo absoluto y un presupuesto de memoria por VM.
+Cada perfil tiene su propio archivo de tipos. Generá uno con las claves de la generación para el módulo que editás. La API de kits sigue limitada a `MUna.on_starter`. El llamador elige un perfil por ejecución y suministra un plazo absoluto y un presupuesto de memoria por VM.
 
 ### Jugador y personaje
 
@@ -78,7 +80,32 @@ El anfitrión usa `Module::validate_post_price` para comprobar el registro de un
 | `set_points(n)` o `add_points(n)` | Reemplazar el saldo de puntos libres o sumar. Omitir ambos conserva el saldo. |
 | `move_to_town()` | Traslado al pueblo dentro del juego. Al omitirlo se conserva la celda. |
 
-Costo y puntos usan enteros de 0 a 4.294.967.295 en la interfaz. Los límites efectivos dependen del mundo y del perfil. El servidor debe comprobar versión, sesión, precio, saldo, topes, equipo y desbordamiento de sumas antes de confirmar todo junto. M2 no accede a la base ni envía mensajes. El consumo de ítems, el ajuste individual de atributos y los listeners de premios y cajas requieren contratos posteriores.
+Costo y puntos usan enteros de 0 a 4.294.967.295 en la interfaz. Los límites efectivos dependen del mundo y del perfil. El servidor debe comprobar versión, sesión, precio, saldo, topes, equipo y desbordamiento de sumas antes de confirmar todo junto. M2 no accede a la base ni envía mensajes. El consumo de ítems y el ajuste individual de atributos requieren contratos posteriores.
+
+### Premio para un ganador confirmado
+
+`MUna.on_win(function(winner, rewards, items) ... end)` registra una función. `winner:give(item, settings?)` solicita una pieza del catálogo de la generación y `winner:give_random(group, settings?)` solicita una pieza de un grupo de premios validado para el evento. `items` y `rewards` exponen las claves que presta el anfitrión. La referencia de un ítem solo permite leer su `key`. La llamada Rust queda asociada al ganador confirmado por el anfitrión. `winner` solo ofrece estos dos métodos y cada evaluación admite cero o un pedido.
+
+`settings` es una tabla opcional que se copia al solicitar el premio. `level` es el nivel final de mejora y `excellent_count` es la cantidad exacta de opciones Excellent distintas. Aceptan enteros de 0 a 255 en la interfaz. Al omitir un campo se conserva el valor configurado. El servidor valida los límites y capacidades de cada entrada elegible, resuelve el sorteo y confirma una entrega única. El grupo de prueba `ancient` ilustra la firma del listener. Su disponibilidad y compatibilidad en un cliente real requieren comprobación en el servidor.
+
+### Propuesta para una apertura
+
+`MUna.on_box_open(function(box, loot, items, context) ... end)` registra una función. `box` es una referencia opaca al ámbito de una apertura y todavía carece de propiedades públicas. `context.is_vip` y `context.events.<clave>.active` son booleanos de solo lectura. El anfitrión presta las claves de eventos autorizadas para la apertura. Cada referencia de `items` solo permite leer su `key`. Un evento inactivo tiene valor `false` y consultar una clave ausente da error.
+
+| Método | Propuesta |
+|---|---|
+| `loot:use_table(loot.tables.festival)` | Selecciona una variante de esa caja. Se admite una selección, antes de cualquier ajuste. Al omitirla se usa la base TOML. |
+| `loot:multiply_item_chance(factor)` | Multiplica la tasa de obtención de una pieza en modo `grouped`. El factor acumulado debe ser finito y no negativo. |
+| `loot:set_chance_percent(item, value)` | Reemplaza el porcentaje de un ítem presente en la tabla seleccionada si usa porcentajes. Acepta un número finito de 0 a 100. |
+| `loot:set_weight(item, value)` | Reemplaza el peso de un ítem presente en una tabla agrupada por pesos. Acepta un número finito mayor que cero. |
+
+En modo `absolute`, cada porcentaje se aplica a toda la apertura. En modo `grouped`, reparte la probabilidad dentro del grupo de piezas. El servidor resuelve el modo explícito de la caja, luego el predeterminado del mundo y finalmente `grouped`. Conserva las tablas TOML, valida el reparto final y el Zen, ejecuta el sorteo y confirma en conjunto el consumo y el resultado.
+
+Los dos perfiles de propuestas se ofrecen en la biblioteca a partir de esta revisión. Comparten la VM nueva, las referencias de una sola llamada y la exigencia de terminar sin devolver valores. Una excepción, una llamada inválida o un exceso de presupuesto descartan la propuesta completa. El [contrato se prueba con datos sintéticos](tests/events.rs). La integración con `mu-server` sigue pendiente.
+
+Antes de publicar una revisión, compilá los módulos candidatos con el plazo absoluto de preparación. Para cada regla de premios, ejecutá `on_win` con las claves reales de ítems y grupos validados para ese evento. Para cada regla de cajas, ejecutá `on_box_open` con las claves reales de ítems, tablas y eventos autorizados. Probá estados representativos de actividad y VIP, incluidas las combinaciones que cambian el resultado.
+
+Validá los pedidos y repartos que recibas y descartá esas propuestas de prueba sin efectuar sorteos, entregas ni consumos. Las pruebas previas a la publicación comparten el plazo absoluto de la candidata. Si falla la carga, una llamada o la validación del servidor, conservá la revisión activa.
 
 ## Una regla de bienvenida
 

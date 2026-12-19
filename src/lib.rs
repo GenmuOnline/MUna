@@ -4,20 +4,29 @@
 //! - [CommandRegistry] resolves aliases before the host checks permissions.
 //! - [Module::reset] prepares an in-game reset for a command or NPC.
 //! - [Module::post_price] computes a publication price in Zen.
+//! - [Module::prepare_chat] validates a world profile for chat presentation.
+//! - [Module::on_win] proposes a prize for a confirmed winner.
+//! - [Module::on_box_open] proposes table edits for one opening.
 //!
 //! The host validates proposals against its world and owns all effects.
 //! The original [Module::run] entry point still exposes only starter hooks.
 
+mod boxes;
 mod catalog;
 mod chat;
 mod commands;
 mod module;
 mod player;
 mod post_price;
+mod proposals;
 mod reset;
+mod rewards;
 mod starter;
 mod values;
 
+pub use boxes::{
+    BoxContext, BoxEntryAdjustment, BoxMode, BoxProposal, BoxTable, BoxTables, box_declarations,
+};
 pub use catalog::{Catalog, ItemDefinition, StarterGrant};
 pub use chat::{
     ChatChannel, ChatColor, ChatPresentation, ChatProfile, ChatProfileError, ChatSender,
@@ -32,6 +41,7 @@ pub use module::{Error, Limits, ListenerError, Module, Phase};
 pub use player::{Character, GmContext, Player, Stats};
 pub use post_price::{PostPriceContext, post_price_declarations};
 pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};
+pub use rewards::{RewardProposal, RewardSettings, RewardSource, reward_declarations};
 pub use starter::{StarterArgs, declarations};
 
 /// Version of the original starter contract, independent of the crate version.

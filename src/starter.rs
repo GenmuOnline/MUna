@@ -16,7 +16,12 @@ pub struct StarterArgs {
 /// Luau cannot name properties containing NUL, so these are omitted.
 /// Duplicate keys collapse to one member. Keys are emitted in lexical order.
 pub fn declarations(classes: &[&str], items: &[&str]) -> String {
-    let mut out = include_str!("starter.d.luau").to_owned();
+    let mut out = concat!(
+        include_str!("item.d.luau"),
+        "\n",
+        include_str!("starter.d.luau")
+    )
+    .to_owned();
     catalog(&mut out, "Classes", classes, "CharacterClass");
     catalog(&mut out, "Items", items, "ItemDefinition");
     out.push_str(

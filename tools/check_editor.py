@@ -12,6 +12,12 @@ PROFILES = {
     "move": ("examples/move.luau",),
     "post-price": ("examples/post_price.luau",),
     "chat": ("examples/chat.luau",),
+    "rewards": (
+        "examples/reward-ancient.luau",
+        "examples/reward-excellent.luau",
+        "examples/reward-fixed.luau",
+    ),
+    "boxes": ("examples/kundun-event.luau",),
     "reset": ("examples/reset.luau", "examples/cumulative.luau"),
 }
 
