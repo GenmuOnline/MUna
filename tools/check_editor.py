@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
     "starter": ("examples/welcome.luau",),
     "commands": ("examples/commands.luau",),
+    "move": ("examples/move.luau",),
     "reset": ("examples/reset.luau", "examples/cumulative.luau"),
 }
 
