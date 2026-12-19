@@ -2,7 +2,7 @@
 
 > **Diseño compartido del 18 de diciembre de 2026.** Este documento continúa el diseño original de mu-server. Los pasos de integración y las rutas del servidor corresponden a ese repositorio. Consultá la guía de MUna para distinguir los perfiles disponibles de las propuestas. [Diseño original](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/muna.md) · [Guía de MUna](../README.md)
 
-**Borrador para revisión.** El dueño eligió diseñar `GenmuOnline/MUna` como repositorio separado, con el motor y los contratos en Rust y un adaptador en `mu-server`. El [primer contrato de kits](planes/2026-12-18-muna.md#m1--ejecutar-un-módulo-con-un-único-contrato) se probó en una biblioteca independiente. La [segunda entrega](#listeners-por-ámbito) incluye kits tipados, comandos y reset. El motor está en revisión en [GenmuOnline/MUna](https://github.com/GenmuOnline/MUna). Faltan el adaptador, la recarga y las pruebas en el servidor.
+**Borrador para revisión.** El dueño eligió diseñar `GenmuOnline/MUna` como repositorio separado, con el motor y los contratos en Rust y un adaptador en `mu-server`. El [primer contrato de kits](planes/2026-12-18-muna.md#m1--ejecutar-un-módulo-con-un-único-contrato) se probó en una biblioteca independiente. La [segunda entrega](#listeners-por-ámbito) incluye kits tipados, comandos y reset. El motor está disponible en [GenmuOnline/MUna](https://github.com/GenmuOnline/MUna), en la versión 0.0.1. El [PR #123 de mu-server](https://github.com/GenmuOnline/mu-server/pull/123) lo integra para `/move`. Los adaptadores de kits y reset y la recarga de módulos siguen en el plan.
 
 La primera regla prepara el equipo de los personajes nuevos. El administrador escribe qué agregar, a qué clases y en qué mundos. **Puede ver cómo queda cada mochila antes de activar el cambio.** El mundo calcula los kits al cargar las reglas y vuelve a usarlos en cada alta. Así se puede cambiar una campaña en caliente sin ejecutar Luau por jugador.
 
@@ -14,7 +14,7 @@ Actualización del 18 de diciembre de 2026. La columna central reúne las elecci
 
 | Tema | Qué se acordó | Estado y referencia |
 |---|---|---|
-| Proyecto | `GenmuOnline/MUna` privado, sin licencia pública por ahora. Rust con Luau mediante `mlua 0.12.3`. Adaptador en `mu-world` y revisión fija en Cargo. | [M1 · PR #1](https://github.com/GenmuOnline/MUna/pull/1) pasó 19 pruebas locales y [M2 · PR #2](https://github.com/GenmuOnline/MUna/pull/2) pasó 32 en total. S1 está en [#119](https://github.com/GenmuOnline/mu-server/pull/119). El adaptador S2 y la recarga S3 siguen en el [plan](planes/2026-12-18-muna.md). |
+| Proyecto | `GenmuOnline/MUna` público, con `publish = false` y sin licencia pública. Rust con Luau mediante `mlua 0.12.3`. Dependencia requerida por `mu-world`, con revisión fija en Cargo y activación de módulos por mundo. | [M1 · PR #1](https://github.com/GenmuOnline/MUna/pull/1) pasó 19 pruebas locales y [M2 · PR #2](https://github.com/GenmuOnline/MUna/pull/2) pasó 32 en total. S1 está en [#119](https://github.com/GenmuOnline/mu-server/pull/119). El adaptador S2 y la recarga S3 siguen en el [plan](planes/2026-12-18-muna.md). |
 | Objetos y acceso | Objetos con nombres del juego, propiedades para leer y métodos para pedir acciones. Referencias prestadas como en Eluna, sin punteros ni FFI para el autor de scripts. | El primer contrato ofrece clase, definición y kit. [Jugador, ganador y otros objetos](#modelo-de-objetos-de-muna) se incorporan con cada sistema. |
 | Catálogo y kits | Catálogo por generación. Equipo y mochila por mundo y clase. Los dos anillos son opcionales y quedan apagados por defecto. El Dark Lord usa Short Sword y Small Shield en el ejemplo. | [Base TOML de #115](https://github.com/GenmuOnline/mu-server/pull/115). MUna propone entregas al preparar la revisión. [Nuevos tipos y propiedades](#cómo-crece-el-catálogo) requieren soporte de las reglas y del cliente cuando corresponda. |
 | Configuración | TOML para datos, Luau para condiciones y fórmulas. Módulos pequeños, nombres semánticos, declaraciones de editor por generación y recarga revisada por mundo. | Generación de tipos probada aisladamente. Faltan el editor real y [la activación en el servidor](#cómo-se-publica-una-revisión). |
@@ -25,8 +25,9 @@ Actualización del 18 de diciembre de 2026. La columna central reúne las elecci
 | `/post` | Nivel mínimo y precio por servidor, fijo o calculado mediante una fórmula editable. Ante rechazo, aviso privado azul donde aparece `Leaving in…`, con el motivo y sin cobro. | [Configuración y fórmula](#nivel-y-costo-de-post) probadas fuera del juego. Faltan difusión, confirmación económica y ensayo en el cliente. |
 | Salida del personaje | Un módulo opcional puede proponer la duración y el texto de la cuenta regresiva. Cada mundo configura el plazo de decisión y el máximo que puede pedir Luau. | [Contrato de salida](#salida-del-personaje) en el plan. Implementación y medición pendientes. |
 | Alias | Cada comando de jugador puede tener varios nombres. Todos comparten la función, los permisos y los límites del comando original. | [Sintaxis y configuración por mundo](#alias-por-comando) probadas con entradas tipadas. La lectura de TOML le corresponde al adaptador. |
-| `/reset` | Registro por nombre con `MUna.on_command`. El comando y el NPC comparten la regla de Lua. La [regla principal](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/resets.md#regla-principal-en-lua-para-volver-a-repartir) restaura los atributos iniciales de la clase y entrega puntos para repartir sin salir del juego. Cada mundo define su fórmula. Cobro y cambios se confirman juntos. | [Listener](#un-reset-con-una-sola-regla) probado en la biblioteca y [medición de PostgreSQL](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/evidencia/resets-mundos-rapidos.md) aislada. Quedan abiertas las reglas para puntos excedentes y equipo incompatible. |
+| `/reset` | Registro por nombre con `MUna.on_command`. El comando y el NPC comparten la regla de Lua. La [regla principal](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/resets.md#regla-principal-en-lua-para-volver-a-repartir) restaura los atributos iniciales de la clase y entrega puntos para repartir sin salir del juego. Cada mundo decide si habilita las entradas del reset y elige su fórmula. Cobro y cambios se confirman juntos. | [Listener](#un-reset-con-una-sola-regla) probado en la biblioteca y [medición de PostgreSQL](https://github.com/GenmuOnline/mu-server/blob/c5859e547ea173eb3ae1357dbda32844ee096f0f/docs/specs/evidencia/resets-mundos-rapidos.md) aislada. Quedan abiertas las reglas para puntos excedentes y equipo incompatible. |
 | `/move` | Viaje propio por nombre o número de mapa con nivel y precio editables en Luau. Traslado a una celda con modo GM y permiso por mundo. | [Contrato](#traslados-con-move) y [bindings de MUna](https://github.com/GenmuOnline/MUna/pull/9). La integración y la prueba en el cliente se verifican por separado. |
+| Beneficios y Chaos Mix | TOML define datos base. MUna puede proponer efectos condicionales o ajustar una tasa. Rust aplica cada cambio de juego. | [Perfiles propuestos](#beneficios-y-mezclas-por-mundo). |
 | Clientes | Conservar los objetivos de ediciones originales de Webzen, mundos que mezclan temporadas y extensiones negociadas para un cliente propio dentro de su generación. | [Backlog de #117](https://github.com/GenmuOnline/mu-server/blob/4ea81b0a1ab79330e4c49ae728c83744f007cba2/docs/specs/backlog.md). Cada perfil documenta la disposición y los bytes reservados de sus mensajes. La compatibilidad se prueba por cliente. |
 
 ## Cómo se configura
@@ -90,7 +91,9 @@ Para terminar la bienvenida, quitá `"welcome"` de la lista y publicá la revisi
 
 Dos mundos pueden apuntar a la misma generación y seleccionar módulos distintos. Editar una fuente compartida afecta a cada mundo que la vuelva a cargar o arranque con ella. Para mantener dos variantes simultáneas, dales nombres distintos y seleccioná una en cada mundo. La consola actúa únicamente sobre el proceso en el que se ejecuta.
 
-La ausencia de `[muna]` al arrancar mantiene la configuración actual. Con la sección presente, `modules = []` permite habilitar la primera campaña más adelante. La versión, la lista y los límites son explícitos. Un binario sin soporte para MUna rechaza la sección con instrucciones para compilarlo. El archivo de ajustes y la consola del mundo son las únicas entradas administrativas de esta primera entrega.
+En S2, omitir `[muna]` o usar `modules = []` conserva los kits de TOML. El mundo valida la versión de la API, la lista de módulos y sus límites antes de arrancar. El archivo de ajustes y la consola son las entradas administrativas de esa entrega.
+
+El anfitrión entrega el catálogo y las capacidades del mundo activo. MUna evalúa las vistas del perfil de script seleccionado. Cada mundo habilita sus sistemas y módulos por configuración. El mismo perfil `on_reset` puede ejecutarse con las clases de una generación u otra. La validación de los cambios de personaje y de su representación en el cliente pertenece al adaptador. Un mundo que desactiva el reset deja fuera de servicio el comando, los alias y el NPC asociados. El ejemplo inicial compara dos mundos de Season 1. Season 2 sigue como ejemplo de configuración futura en `mu-server`. [Diseño de reset del servidor](https://github.com/GenmuOnline/mu-server/blob/main/docs/specs/resets.md)
 
 ### Qué conviene escribir en cada lugar
 
@@ -224,7 +227,7 @@ GenmuOnline/MUna
     muna ──► mlua ──► Luau
 
 mu-server
-    mu-world ──► muna      con la característica opcional muna
+    mu-world ──► muna
         ├──────► content ──► game
         └──────────────────► game
 ```
@@ -243,7 +246,7 @@ La biblioteca recibe el código fuente y una función Rust del adaptador que con
 
 La entrada original de M1 reexporta `muna::mlua`. El adaptador puede usar la entrada tipada de M2, `Module::prepare_kit`, implementando `muna::ItemDefinition` sobre una vista local. La biblioteca devuelve `StarterGrant` con la línea de cada solicitud. Esto permite reutilizar las comprobaciones de la interfaz y conservar el origen de cada diagnóstico. MUna carece de dependencias de `mu-server`. Una segunda copia de `game` obtenida por Git tendría tipos distintos de los del espacio de trabajo y complicaría esos préstamos.
 
-`mu-world` habilitaría `muna` de forma explícita e independiente de `obfuscation`. Se fijaría la revisión completa de Git en Cargo y se conservaría `Cargo.lock`. La regla actual de `deny.toml` rechaza orígenes Git desconocidos. Haría falta aprobar la URL concreta, revisar licencias y comprobar que CI y los desarrolladores pueden resolverla incluso al preparar la compilación sin esa característica. La versión del contrato de scripts, `api = 1`, es independiente de la revisión de la biblioteca y del protocolo de la generación.
+`mu-world` fija MUna como dependencia requerida en `96b933ed1610122e363e809c71df53e67ebdd1f0`. `--no-default-features` desactiva la ofuscación y conserva el motor. Cada mundo elige los módulos que carga. La versión del contrato de kits, `api = 1`, es independiente de la revisión de la biblioteca y del protocolo de la generación.
 
 ### Qué ve el autor de una regla
 
@@ -1003,6 +1006,28 @@ Rust cuenta la duración elegida desde que aceptó la solicitud y envía el prim
 - **Estilos del aviso.** Cada generación podrá exponer a Luau estilos adicionales que se hayan probado en el aviso superior de su cliente. El estilo nativo queda disponible como valor inicial y como alternativa si el perfil receptor carece del estilo elegido.
 
 Las acciones nuevas durante la espera tendrán su propio contrato cuando haya un caso concreto. El [plan](planes/2026-12-18-muna.md#ampliaciones-posteriores-de-la-salida) separa estas ampliaciones de la primera entrega.
+
+## Beneficios y mezclas por mundo
+
+**Contratos propuestos.** MUna presta vistas tipadas del estado que el anfitrión ya verificó. Cada listener prepara una propuesta. `mu-server` conserva la autorización, el reloj, las capacidades del perfil, el sorteo y la persistencia. Las tablas de beneficios o recetas se pueden cargar y validar directamente en Rust.
+
+### Beneficios temporales
+
+El anfitrión resuelve las concesiones vigentes de la cuenta y sus alcances. Las definiciones de efectos provienen del mundo. La política puede expresarse como una tabla o como un listener como `MUna.on_benefits`. En este ejemplo de API, el operador define `festival_bonus` para multiplicar XP por 1,25 y la probabilidad de caída de ítems por 1,10 mientras se cumplan sus condiciones.
+
+```lua
+MUna.on_benefits(function(player, world, benefits)
+    if player:has_grant(grants.gold) and world:is_event_active(events.festival) then
+        benefits:apply(effects.festival_bonus)
+    end
+end)
+```
+
+El anfitrión vuelve a preparar la vista cuando cambia su revisión, una concesión vence o cambia el evento. Cada recompensa usa los efectos vigentes. El acceso a un subservidor, los efectos de juego y el aviso en el cliente se resuelven por separado. Las propiedades publicadas `player.vip` y `context.is_vip` pueden conservarse como proyecciones explícitas del mismo estado para módulos anteriores. [Diseño de beneficios del servidor](https://github.com/GenmuOnline/mu-server/blob/main/docs/specs/entrada-y-vip.md)
+
+### Tasa de Chaos Mix
+
+La receta pertenece a `mu-server`. La generación y el mundo fijan los materiales, Zen, tasa y resultados permitidos. El perfil futuro `MUna.on_chaos_mix_chance` recibe una vista de la receta, el destino, los materiales verificados, la tasa de la receta y las condiciones autorizadas. Devuelve una tasa final en puntos básicos. Cada mundo puede seleccionar este ajuste o resolver la receta directamente con sus datos. Rust calcula la vista previa, controla la tirada y confirma la operación. [Spec de Chaos Mix](https://github.com/GenmuOnline/mu-server/blob/main/docs/specs/chaos-mix.md)
 
 ## Qué falta validar y decidir
 
