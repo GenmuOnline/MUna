@@ -87,7 +87,7 @@ impl UserData for Definition<'_> {
 }
 
 /// The reverse table accepts only the exact handles minted for this call.
-pub(crate) fn items<'s, 'a>(
+fn items<'s, 'a>(
     lua: &Lua,
     scope: &'s Scope<'s, 'a>,
     definitions: &'a [&'a dyn ItemDefinition],

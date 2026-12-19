@@ -1,8 +1,10 @@
 //! A box listener prepares edits to one opening. The host owns the tables and
 //! checks the final distribution before drawing or consuming the box.
 use crate::{
-    ItemDefinition, Limits, ListenerError, Module, catalog,
-    proposals::{Opaque, item_declarations, reference_key, references, reject_values},
+    Limits, ListenerError, Module,
+    proposals::{
+        Opaque, item_declarations, item_references, reference_key, references, reject_values,
+    },
     values::{insert, method, seal},
 };
 use mlua::{Error, Lua, Result, Table, Value};
@@ -165,18 +167,23 @@ fn weight(value: &Value) -> Result<BoxEntryAdjustment> {
 }
 
 impl Module {
-    /// Evaluate one opening using trusted metadata from the selected world.
-    /// The host supplies validated tables and owns the item and Zen distribution,
-    /// RNG, instance identity, consumption, result recording and retries.
+    /// Evaluate one opening using validated item keys and box tables from the
+    /// selected world. The host owns the distribution, RNG, instance identity,
+    /// consumption, result recording and retries.
+    ///
+    /// Before publishing a candidate, evaluate each configured box rule with
+    /// its actual variants and authorized event keys under representative event
+    /// and VIP states. Validate and discard the dry-run proposals without drawing
+    /// or consuming anything. Keep the active revision if any check fails.
     pub fn on_box_open(
         &self,
-        definitions: &[&dyn ItemDefinition],
+        item_keys: &[&str],
         tables: &BoxTables<'_>,
         context: BoxContext<'_>,
         limits: Limits,
     ) -> std::result::Result<BoxProposal, ListenerError> {
         self.evaluate_proposal(EVENT, limits, |lua, scope, listener| {
-            let (items, item_keys) = catalog::items(lua, scope, definitions, limits)?;
+            let (items, item_keys) = item_references(lua, scope, item_keys, limits)?;
             let (variants, table_keys) = references(
                 lua,
                 scope,

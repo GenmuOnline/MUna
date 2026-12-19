@@ -1,11 +1,37 @@
 use crate::{
-    Limits, ListenerError, Module,
+    Limits, ListenerError, Module, player,
     values::{insert, seal},
 };
-use mlua::{Error, Function, Lua, MultiValue, Result, Scope, Table, UserData, Value};
+use mlua::{
+    AnyUserData, Error, Function, Lua, MultiValue, Result, Scope, Table, UserData, UserDataFields,
+    UserDataMethods, Value,
+};
 
 pub(crate) struct Opaque;
 impl UserData for Opaque {}
+
+struct ItemReference<'a>(&'a str);
+
+impl UserData for ItemReference<'_> {
+    fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("key", |lua, item| lua.create_string(item.0));
+    }
+
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        player::reject_unknown(methods);
+    }
+}
+
+pub(crate) fn item_references<'s, 'a>(
+    lua: &Lua,
+    scope: &'s Scope<'s, 'a>,
+    item_keys: &[&'a str],
+    limits: Limits,
+) -> Result<(Table, Table)> {
+    named_references(lua, "items", item_keys.iter().copied(), limits, |key| {
+        scope.create_userdata(ItemReference(key))
+    })
+}
 
 pub(crate) fn references<'s, 'a, 'keys>(
     lua: &Lua,
@@ -14,11 +40,23 @@ pub(crate) fn references<'s, 'a, 'keys>(
     names: impl IntoIterator<Item = &'keys str>,
     limits: Limits,
 ) -> Result<(Table, Table)> {
+    named_references(lua, namespace, names, limits, |_| {
+        scope.create_userdata(Opaque)
+    })
+}
+
+fn named_references<'keys>(
+    lua: &Lua,
+    namespace: &'static str,
+    names: impl IntoIterator<Item = &'keys str>,
+    limits: Limits,
+    mint: impl Fn(&'keys str) -> Result<AnyUserData>,
+) -> Result<(Table, Table)> {
     let views = lua.create_table()?;
     let keys = lua.create_table()?;
     for name in names {
         limits.check()?;
-        let view = scope.create_userdata(Opaque)?;
+        let view = mint(name)?;
         insert(&views, name, view.clone())?;
         keys.raw_set(view, name)?;
     }
@@ -48,8 +86,8 @@ pub(crate) fn reject_values(values: MultiValue, event: &str) -> Result<()> {
 }
 
 pub(crate) fn item_declarations(items: &[&str]) -> String {
-    let mut out = include_str!("item.d.luau").to_owned();
-    crate::starter::catalog(&mut out, "Items", items, "ItemDefinition");
+    let mut out = "export type ItemReference = { read key: string }\n".to_owned();
+    crate::starter::catalog(&mut out, "Items", items, "ItemReference");
     out
 }
 

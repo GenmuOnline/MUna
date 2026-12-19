@@ -1,7 +1,7 @@
 //! An award request is bound to the host's confirmed winner by its invocation.
 use crate::{
-    ItemDefinition, Limits, ListenerError, Module, catalog,
-    proposals::{item_declarations, reference_key, references, reject_values},
+    Limits, ListenerError, Module,
+    proposals::{item_declarations, item_references, reference_key, references, reject_values},
     values::{method, number, plain, seal, text},
 };
 use mlua::{Error, Result, Value};
@@ -53,17 +53,21 @@ impl RewardSettings {
 }
 
 impl Module {
-    /// Evaluate a policy for the confirmed winner. Supply this generation's item
-    /// definitions and the already validated group names for this event.
+    /// Evaluate a policy for the confirmed winner. Supply this generation's
+    /// item keys and the already validated group names for this event.
     /// The caller owns recipient identity, validation, selection and delivery.
+    ///
+    /// Before publishing a candidate, evaluate it with the candidate's actual
+    /// item and group keys. Validate and discard the dry-run proposal without
+    /// selecting or delivering a prize. Keep the active revision if any check fails.
     pub fn on_win(
         &self,
-        definitions: &[&dyn ItemDefinition],
+        item_keys: &[&str],
         groups: &[&str],
         limits: Limits,
     ) -> std::result::Result<Option<RewardProposal>, ListenerError> {
         self.evaluate_proposal(EVENT, limits, |lua, scope, listener| {
-            let (items, item_keys) = catalog::items(lua, scope, definitions, limits)?;
+            let (items, item_keys) = item_references(lua, scope, item_keys, limits)?;
             let (rewards, group_keys) =
                 references(lua, scope, "rewards", groups.iter().copied(), limits)?;
             let result = RefCell::new(None);

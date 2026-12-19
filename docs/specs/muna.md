@@ -411,7 +411,7 @@ end)
 |---|---|
 | `winner` | Vista limitada al destinatario confirmado. El script no puede sustituirlo por otro personaje ni escribir en el inventario. |
 | `rewards.weapons` | Grupo con nombre, entradas y pesos del mundo, validado contra el catálogo y perfil de su generación. El editor completa los grupos disponibles para ese evento. |
-| `winner:give(item, settings)` | Solicita una pieza de la definición elegida. La tabla de ajustes es opcional en los dos métodos. |
+| `winner:give(item, settings)` | Solicita una pieza de la definición elegida. La referencia de `items` solo expone su `key` durante la llamada. La tabla de ajustes es opcional en los dos métodos. |
 | `winner:give_random(group, settings)` | Solicita una pieza del grupo. El pedido queda pendiente de resolución en Rust. La regla no recibe una pieza creada ni acceso al generador de azar. |
 | `level = 7` | Nivel final +7. Omitir el campo conserva el nivel configurado para la entrada. |
 | `excellent_count = 3` | Solicita exactamente tres opciones Excellent distintas y compatibles para esa pieza. El número expresa cantidad. Rust traduce la selección al formato del perfil. |
@@ -525,7 +525,7 @@ Para que una caja concreta de este segundo mundo use B, se escribe `mode = "grou
 
 ### Cómo conviven TOML y MUna
 
-**Estado de la biblioteca.** MUna permite probar la propuesta de `on_box_open` con datos sintéticos. La tabla TOML funciona por sí sola. El módulo opcional por caja requiere el adaptador en el servidor. En `MUna.on_box_open`, `box` describe el ejemplar del jugador, `items` expone el catálogo y `context` contiene solo datos autorizados por el evento. `loot` permite preparar el reparto de esa apertura. El script puede conservar la base, ajustar un valor o elegir otra tabla completa de esa caja.
+**Estado de la biblioteca.** MUna permite probar la propuesta de `on_box_open` con datos sintéticos. La tabla TOML funciona por sí sola. El módulo opcional por caja requiere el adaptador en el servidor. En `MUna.on_box_open`, `box` es una referencia opaca a la apertura, sin propiedades públicas. `items` presta referencias a las claves del catálogo. Cada referencia solo expone su `key` y vence al terminar la llamada. `context` expone solo los datos autorizados por el anfitrión para esa apertura. `loot` permite preparar el reparto de esa apertura. El script puede conservar la base, ajustar un valor o elegir otra tabla completa de esa caja.
 
 En el mundo B, agregá `module = "kundun_event"` dentro de `[boxes.box_of_kundun_1]` y definí una variante independiente.
 

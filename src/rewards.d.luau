@@ -7,6 +7,6 @@ export type RewardSettings = {
 }
 
 export type Winner = {
-    read give: (self: Winner, item: ItemDefinition, settings: RewardSettings?) -> (),
+    read give: (self: Winner, item: ItemReference, settings: RewardSettings?) -> (),
     read give_random: (self: Winner, group: RewardGroup, settings: RewardSettings?) -> (),
 }

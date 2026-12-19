@@ -1,6 +1,6 @@
 use muna::{
-    BoxContext, BoxEntryAdjustment, BoxMode, BoxTable, BoxTables, ItemDefinition, Limits, Module,
-    RewardSettings, RewardSource,
+    BoxContext, BoxEntryAdjustment, BoxMode, BoxTable, BoxTables, Limits, Module, RewardSettings,
+    RewardSource,
 };
 use std::{
     collections::BTreeSet,
@@ -8,20 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct Item(&'static str);
-impl ItemDefinition for Item {
-    fn key(&self) -> &str {
-        self.0
-    }
-    fn durability(&self) -> u8 {
-        20
-    }
-    fn required_strength(&self, _: u8) -> Result<u32, String> {
-        Ok(25)
-    }
-}
-
-const ITEMS: &[&dyn ItemDefinition] = &[&Item("kris"), &Item("short_sword"), &Item("dark_raven")];
+const ITEMS: &[&str] = &["kris", "short_sword", "dark_raven"];
 
 fn limits() -> Limits {
     Limits {
@@ -77,7 +64,7 @@ fn reward_examples_propose_one_group_or_item() {
 }
 
 #[test]
-fn example_box_proposals_give_the_four_expected_raven_probabilities() {
+fn example_box_proposes_a_table_and_multiplier_for_each_context() {
     let entries = BTreeSet::from(["kris", "short_sword", "dark_raven"]);
     let tables = BoxTables {
         mode: BoxMode::Grouped,
@@ -85,11 +72,11 @@ fn example_box_proposals_give_the_four_expected_raven_probabilities() {
         variants: [("festival", BoxTable::Percentages(&entries))].into(),
     };
     let script = module(include_str!("../examples/kundun-event.luau"));
-    for (festival_active, is_vip, selection, multiple, expected) in [
-        (false, false, None, None, 1.0),
-        (false, true, None, Some(1.5), 1.5),
-        (true, false, Some("festival"), None, 8.0),
-        (true, true, Some("festival"), Some(1.5), 12.0),
+    for (festival_active, is_vip, selection, multiple) in [
+        (false, false, None, None),
+        (false, true, None, Some(1.5)),
+        (true, false, Some("festival"), None),
+        (true, true, Some("festival"), Some(1.5)),
     ] {
         let proposal = script
             .on_box_open(
@@ -105,16 +92,6 @@ fn example_box_proposals_give_the_four_expected_raven_probabilities() {
         assert_eq!(proposal.table.as_deref(), selection);
         assert_eq!(proposal.item_chance_multiplier, multiple);
         assert!(proposal.entries.is_empty());
-        // Synthetic host data for the two validated fixture tables.
-        let (group_chance, raven_share) = match proposal.table.as_deref() {
-            None => (20.0, 0.05),
-            Some("festival") => (40.0, 0.20),
-            Some(other) => panic!("unexpected table {other}"),
-        };
-        assert_eq!(
-            group_chance * proposal.item_chance_multiplier.unwrap_or(1.0) * raven_share,
-            expected
-        );
     }
 }
 
@@ -277,6 +254,7 @@ fn box_entry_edits_follow_the_selected_table_and_mode() {
     };
     let result = loot_rule(
         r#"
+        assert(items.dark_raven.key == "dark_raven")
         loot:use_table(loot.tables.festival)
         loot:set_weight(items.dark_raven, 1.5)
         loot:multiply_item_chance(2)
@@ -476,6 +454,29 @@ fn box_context_uses_only_named_events_authorized_by_the_host() {
         err.message.contains("unknown context.events.tournament"),
         "{err}"
     );
+}
+
+#[test]
+fn proposal_item_references_expose_only_the_catalog_key() {
+    let entries = BTreeSet::from(["kris"]);
+    let tables = BoxTables {
+        mode: BoxMode::Absolute,
+        base: BoxTable::Percentages(&entries),
+        variants: Default::default(),
+    };
+    for (body, member) in [
+        ("local _ = items.kris.durability", "durability"),
+        ("items.kris:required_strength(3)", "required_strength"),
+        ("items.kris.key = 'short_sword'", "key"),
+    ] {
+        let reward_error = reward_rule(body).on_win(ITEMS, &[], limits()).unwrap_err();
+        let box_error = loot_rule(body)
+            .on_box_open(ITEMS, &tables, BoxContext::default(), limits())
+            .unwrap_err();
+        for err in [reward_error, box_error] {
+            assert!(err.message.contains(member), "{body}: {err}");
+        }
+    }
 }
 
 #[test]

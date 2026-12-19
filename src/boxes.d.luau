@@ -8,8 +8,8 @@ export type Loot = {
     read tables: LootTables,
     read use_table: (self: Loot, table: LootTable) -> (),
     read multiply_item_chance: (self: Loot, factor: number) -> (),
-    read set_chance_percent: (self: Loot, item: ItemDefinition, chance: number) -> (),
-    read set_weight: (self: Loot, item: ItemDefinition, weight: number) -> (),
+    read set_chance_percent: (self: Loot, item: ItemReference, chance: number) -> (),
+    read set_weight: (self: Loot, item: ItemReference, weight: number) -> (),
 }
 
 export type BoxEvent = {

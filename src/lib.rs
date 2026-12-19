@@ -4,6 +4,9 @@
 //! - [CommandRegistry] resolves aliases before the host checks permissions.
 //! - [Module::reset] prepares an in-game reset for a command or NPC.
 //! - [Module::post_price] computes a publication price in Zen.
+//! - [Module::prepare_chat] validates a world profile for chat presentation.
+//! - [Module::on_win] proposes a prize for a confirmed winner.
+//! - [Module::on_box_open] proposes table edits for one opening.
 //!
 //! The host validates proposals against its world and owns all effects.
 //! The original [Module::run] entry point still exposes only starter hooks.

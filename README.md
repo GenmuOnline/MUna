@@ -84,13 +84,13 @@ Costo y puntos usan enteros de 0 a 4.294.967.295 en la interfaz. Los límites ef
 
 ### Premio para un ganador confirmado
 
-`MUna.on_win(function(winner, rewards, items) ... end)` registra una función. `winner:give(item, settings?)` solicita una pieza del catálogo de la generación y `winner:give_random(group, settings?)` solicita una pieza de un grupo de premios validado para el evento. `items` y `rewards` exponen las claves que presta el anfitrión. La llamada Rust queda asociada al ganador confirmado por el anfitrión. `winner` solo ofrece estos dos métodos y cada evaluación admite cero o un pedido.
+`MUna.on_win(function(winner, rewards, items) ... end)` registra una función. `winner:give(item, settings?)` solicita una pieza del catálogo de la generación y `winner:give_random(group, settings?)` solicita una pieza de un grupo de premios validado para el evento. `items` y `rewards` exponen las claves que presta el anfitrión. La referencia de un ítem solo permite leer su `key`. La llamada Rust queda asociada al ganador confirmado por el anfitrión. `winner` solo ofrece estos dos métodos y cada evaluación admite cero o un pedido.
 
 `settings` es una tabla opcional que se copia al solicitar el premio. `level` es el nivel final de mejora y `excellent_count` es la cantidad exacta de opciones Excellent distintas. Aceptan enteros de 0 a 255 en la interfaz. Al omitir un campo se conserva el valor configurado. El servidor valida los límites y capacidades de cada entrada elegible, resuelve el sorteo y confirma una entrega única. El grupo de prueba `ancient` ilustra la firma del listener. Su disponibilidad y compatibilidad en un cliente real requieren comprobación en el servidor.
 
 ### Propuesta para una apertura
 
-`MUna.on_box_open(function(box, loot, items, context) ... end)` registra una función. `box` es una referencia opaca al ámbito de una apertura y todavía carece de propiedades públicas. `context.is_vip` y `context.events.<clave>.active` son booleanos de solo lectura. El anfitrión presta las claves de eventos autorizadas para la apertura. Un evento inactivo tiene valor `false` y consultar una clave ausente da error.
+`MUna.on_box_open(function(box, loot, items, context) ... end)` registra una función. `box` es una referencia opaca al ámbito de una apertura y todavía carece de propiedades públicas. `context.is_vip` y `context.events.<clave>.active` son booleanos de solo lectura. El anfitrión presta las claves de eventos autorizadas para la apertura. Cada referencia de `items` solo permite leer su `key`. Un evento inactivo tiene valor `false` y consultar una clave ausente da error.
 
 | Método | Propuesta |
 |---|---|
@@ -102,6 +102,10 @@ Costo y puntos usan enteros de 0 a 4.294.967.295 en la interfaz. Los límites ef
 En modo `absolute`, cada porcentaje se aplica a toda la apertura. En modo `grouped`, reparte la probabilidad dentro del grupo de piezas. El servidor resuelve el modo explícito de la caja, luego el predeterminado del mundo y finalmente `grouped`. Conserva las tablas TOML, valida el reparto final y el Zen, ejecuta el sorteo y confirma en conjunto el consumo y el resultado.
 
 Los dos perfiles de propuestas se ofrecen en la biblioteca a partir de esta revisión. Comparten la VM nueva, las referencias de una sola llamada y la exigencia de terminar sin devolver valores. Una excepción, una llamada inválida o un exceso de presupuesto descartan la propuesta completa. El [contrato se prueba con datos sintéticos](tests/events.rs). La integración con `mu-server` sigue pendiente.
+
+Antes de publicar una revisión, compilá los módulos candidatos con el plazo absoluto de preparación. Para cada regla de premios, ejecutá `on_win` con las claves reales de ítems y grupos validados para ese evento. Para cada regla de cajas, ejecutá `on_box_open` con las claves reales de ítems, tablas y eventos autorizados. Probá estados representativos de actividad y VIP, incluidas las combinaciones que cambian el resultado.
+
+Validá los pedidos y repartos que recibas y descartá esas propuestas de prueba sin efectuar sorteos, entregas ni consumos. Las pruebas previas a la publicación comparten el plazo absoluto de la candidata. Si falla la carga, una llamada o la validación del servidor, conservá la revisión activa.
 
 ## Una regla de bienvenida
 
