@@ -8,9 +8,12 @@ fn main() -> ExitCode {
         Some("starter") => muna::declarations(classes, items),
         Some("commands") => muna::command_declarations(classes),
         Some("move") => muna::move_command_declarations(classes),
+        Some("post-price") => muna::post_price_declarations().to_owned(),
         Some("reset") => muna::reset_declarations(classes),
         _ => {
-            eprintln!("Usage: cargo run --example declarations -- <starter|commands|move|reset>");
+            eprintln!(
+                "Usage: cargo run --example declarations -- <starter|commands|move|reset|post-price>"
+            );
             return ExitCode::FAILURE;
         }
     };

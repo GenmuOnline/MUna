@@ -3,6 +3,7 @@
 //! - [Module::prepare_kit] borrows classes and item definitions for one class.
 //! - [CommandRegistry] resolves aliases before the host checks permissions.
 //! - [Module::reset] prepares an in-game reset for a command or NPC.
+//! - [Module::post_price] computes a publication price in Zen.
 //!
 //! The host validates proposals against its world and owns all effects.
 //! The original [Module::run] entry point still exposes only starter hooks.
@@ -11,6 +12,7 @@ mod catalog;
 mod commands;
 mod module;
 mod player;
+mod post_price;
 mod reset;
 mod starter;
 mod values;
@@ -23,6 +25,7 @@ pub use commands::{
 pub use mlua;
 pub use module::{Error, Limits, ListenerError, Module, Phase};
 pub use player::{Character, GmContext, Player, Stats};
+pub use post_price::{PostPriceContext, post_price_declarations};
 pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};
 pub use starter::{StarterArgs, declarations};
 

@@ -18,6 +18,7 @@ Desde la raíz, ejecutá `cargo run --locked --example listeners`. La demo usa u
 1. `/lvl` se resuelve como `nivel` y la función responde al autor. `/rr ahora` llega a `reset` con el argumento `ahora` y se rechaza.
 2. Para `/rr` el filtro de comando devuelve `Allow`. El anfitrión debe comprobar los permisos del nombre original antes de ejecutar el filtro. En el servidor, el NPC y el comando autorizado deberán pasar por la misma política.
 3. El perfil de reset calcula el cambio. La [regla elegida en la demo](../examples/reset.luau) propone cobrar 5.000.000 Zen, volver al nivel 1, restaurar las bases de la clase y reemplazar los 120 puntos libres por 3.300. La demo comprueba que el personaje conserva su saldo de Zen.
+4. La [fórmula de precio de post](../examples/post_price.luau) calcula 9.000 Zen para ese personaje de nivel 400 con dos publicaciones previas en 60 segundos.
 
 La [variante acumulativa](../examples/cumulative.luau) sumaría 400 a los 120 puntos libres y conservaría los atributos asignados. Podés comparar las dos propuestas con `cargo test --locked --test reset`. Esas pruebas tampoco requieren PostgreSQL.
 
@@ -30,6 +31,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Kits | `muna::declarations(classes, items)` | Clase, definiciones y `kit:add` en `on_starter` |
 | Comandos | `muna::command_declarations(classes)` | Jugador y decisión en `on_command` |
 | Traslado | `muna::move_command_declarations(classes)` | `MovePlayer` y `MoveCommand` para el filtro de `/move` |
+| Precio de `/post` | `muna::post_price_declarations()` | `PostPriceContext` y el registro `on_post_price` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 
 `classes` e `items` son listas de claves para generar tipos. Los permisos efectivos los determina el perfil de ejecución. Las declaraciones exportan los tipos que podés nombrar en tus scripts, como `Player` y `PlayerCommand`. El [generador de ejemplo](../examples/declarations.rs) usa las clases y los ítems de prueba. Con Python 3 y `luau-lsp` 1.71.0 en el `PATH`, ejecutá desde la raíz el mismo comando que usa el CI.
@@ -38,7 +40,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 python3 tools/check_editor.py
 ```
 
-El comando analiza los ejemplos de cada perfil por separado. Cuando pasan los cuatro perfiles, reemplaza `target/starter.d.luau`, `target/commands.d.luau`, `target/move.d.luau` y `target/reset.d.luau`. Si falla el generador o el analizador, conservás los archivos previos.
+El comando analiza los ejemplos de cada perfil por separado. Cuando pasan todos los perfiles, reemplaza los archivos de definiciones en `target/`. Si falla el generador o el analizador, conservás los archivos previos.
 
 En VS Code, esta configuración de proyecto carga el perfil de comandos con el mismo solver que usa el CI. El solver nuevo interpreta las propiedades de solo lectura de los perfiles. La configuración funciona con las flags en local. [Configuración de luau-lsp 1.71.0](https://github.com/JohnnyMorganz/luau-lsp/blob/1.71.0/editors/code/package.json#L302-L325)
 
@@ -54,7 +56,7 @@ En VS Code, esta configuración de proyecto carga el perfil de comandos con el m
 }
 ```
 
-Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
+Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
 
 ## Diseño y próximas entregas
 

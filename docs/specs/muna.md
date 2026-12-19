@@ -940,6 +940,8 @@ end)
 
 `post.recent_posts` cuenta solo publicaciones aceptadas del personaje en ese mundo durante los segundos anteriores a la solicitud. En el ejemplo, un personaje de nivel 80 paga 10 000, luego 12 000 y después 14 000 si los tres envíos caen dentro del minuto. Uno de nivel 200 empieza en 5 000. La ventana es un dato disponible para la fórmula. Un servidor puede cobrar solo según el nivel o usar otra relación entre los datos. El precio fijo se resuelve sin ejecutar Lua.
 
+La biblioteca independiente permite comprobar el registro con `Module::validate_post_price` y ejecutar la fórmula con `Module::post_price`, un `PostPriceContext` provisto por el anfitrión y los límites de la evaluación. Cada cotización crea una VM nueva. Las pruebas de la biblioteca usan recuentos precalculados. La ventana, la recarga y la publicación se verifican en el servidor.
+
 **Responsabilidades del servidor**
 
 1. Comprobar canal habilitado, sesión, permisos, silencios, frecuencia, texto válido y nivel mínimo antes de calcular el precio. El nivel requerido se valida contra la generación. Si falta nivel se avisa solo al remitente.
