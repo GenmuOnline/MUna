@@ -991,7 +991,14 @@ Los límites se configuran como enteros positivos representables por el reloj de
 
 Rust reserva una sola salida por personaje activo, fija su destino y captura los ajustes, la revisión y la instantánea del jugador antes de evaluar la regla. Un pedido repetido durante la decisión o la cuenta regresiva conserva el pedido original. El servidor descarta respuestas tardías o de otra sesión o solicitud. Las nuevas revisiones se aplican a pedidos posteriores.
 
-Rust cuenta la duración elegida desde que aceptó la solicitud y envía el primer aviso después de decidir. A partir de ahí, el servidor emite los avisos sucesivos con los segundos restantes redondeados hacia arriba. Si la cuenta ya venció al decidir, pasa directamente al guardado. Al terminar la espera, Rust valida la sesión, guarda el personaje y confirma la transición. La duración es una espera mínima, porque la confirmación también depende del guardado. Un eventual `on_exit_committed` se evaluará cuando exista una reacción concreta a la salida confirmada por el servidor. [Confirmación de salida](https://github.com/GenmuOnline/mu-server/blob/a85244073c8c72b2615760eeadb56af6562c1529/apps/mu-world/src/session/exit.rs#L78-L108) · [Plan de pruebas](planes/2026-12-18-muna.md#salida-del-personaje)
+Rust cuenta la duración elegida desde que aceptó la solicitud y envía el primer aviso después de decidir. A partir de ahí, el servidor emite los avisos sucesivos con los segundos restantes redondeados hacia arriba. Si la cuenta ya venció al decidir, pasa directamente al guardado. Al terminar la espera, Rust valida la sesión, guarda el personaje y confirma la transición. La duración es una espera mínima, porque la confirmación también depende del guardado. [Confirmación de salida](https://github.com/GenmuOnline/mu-server/blob/a85244073c8c72b2615760eeadb56af6562c1529/apps/mu-world/src/session/exit.rs#L78-L108) · [Plan de pruebas](planes/2026-12-18-muna.md#salida-del-personaje)
+
+### Ampliaciones posteriores de la salida
+
+- **Reacciones a la salida confirmada.** Diseñar `on_exit_committed` cuando haya una acción concreta, como registrar el regreso a la lista de personajes. La regla recibiría una instantánea con el identificador del personaje y el destino tras confirmar el guardado y publicar la transición. El evento describe lo confirmado por el servidor. Un error del listener se procesa por separado de la transición ya realizada.
+- **Estilos del aviso.** Cada generación podrá exponer a Luau estilos adicionales que se hayan probado en el aviso superior de su cliente. El estilo nativo queda disponible como valor inicial y como alternativa si el perfil receptor carece del estilo elegido.
+
+Las acciones nuevas durante la espera tendrán su propio contrato cuando haya un caso concreto. El [plan](planes/2026-12-18-muna.md#ampliaciones-posteriores-de-la-salida) separa estas ampliaciones de la primera entrega.
 
 ## Qué falta validar y decidir
 
