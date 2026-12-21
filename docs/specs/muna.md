@@ -579,6 +579,7 @@ Se eligió preparar todos los contratos por etapas. El administrador registra un
 | M1 y M2 | `on_starter` | Clase, catálogo y kit durante la preparación de una revisión. |
 | M2 | `on_command` | Jugador y pedido por nombre o alias. Una función por comando. |
 | M2 | `on_reset` | Jugador y cambios propuestos. Una sola política por mundo para el comando y el NPC. |
+| Disponible en MUna | `on_vault_withdrawal_fee` | Vista de solo lectura de un retiro del baúl y cotización de su comisión en Zen. |
 | Siguiente | `on_chat`, `on_post_price` | Presentación por canal y cálculo del precio en módulos separados. |
 | Posterior | `on_win`, `on_box_open` | Ganador confirmado o apertura concreta, con los grupos del mundo. |
 | Posterior | `on_exit_request` | Cuenta regresiva para una [salida solicitada desde el menú](#salida-del-personaje). |

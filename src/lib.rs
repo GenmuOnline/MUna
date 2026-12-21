@@ -4,6 +4,7 @@
 //! - [CommandRegistry] resolves aliases before the host checks permissions.
 //! - [Module::reset] prepares an in-game reset for a command or NPC.
 //! - [Module::post_price] computes a publication price in Zen.
+//! - [Module::vault_withdrawal_fee] quotes a vault withdrawal fee in Zen.
 //! - [Module::prepare_chat] validates a world profile for chat presentation.
 //! - [Module::on_win] proposes a prize for a confirmed winner.
 //! - [Module::on_box_open] proposes table edits for one opening.
@@ -23,6 +24,7 @@ mod reset;
 mod rewards;
 mod starter;
 mod values;
+mod vault_fee;
 
 pub use boxes::{
     BoxContext, BoxEntryAdjustment, BoxMode, BoxProposal, BoxTable, BoxTables, box_declarations,
@@ -43,6 +45,7 @@ pub use post_price::{PostPriceContext, post_price_declarations};
 pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};
 pub use rewards::{RewardProposal, RewardSettings, RewardSource, reward_declarations};
 pub use starter::{StarterArgs, declarations};
+pub use vault_fee::{VaultWithdrawalFee, VaultWithdrawalKind, vault_fee_declarations};
 
 /// Version of the original starter contract, independent of the crate version.
 pub const API: u8 = 1;

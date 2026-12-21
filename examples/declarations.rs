@@ -11,6 +11,7 @@ fn main() -> ExitCode {
         Some("commands") => muna::command_declarations(classes),
         Some("move") => muna::move_command_declarations(classes),
         Some("post-price") => muna::post_price_declarations().to_owned(),
+        Some("vault-fee") => muna::vault_fee_declarations().to_owned(),
         Some("chat") => {
             let profile =
                 muna::ChatProfile::new(&[(muna::ChatChannel::Whisper, &["Default", "Cyan"])])
@@ -22,7 +23,7 @@ fn main() -> ExitCode {
         Some("boxes") => muna::box_declarations(items, box_tables, &["festival"]),
         _ => {
             eprintln!(
-                "Usage: cargo run --example declarations -- <starter|commands|move|post-price|chat|reset|rewards|boxes>"
+                "Usage: cargo run --example declarations -- <starter|commands|move|post-price|vault-fee|chat|reset|rewards|boxes>"
             );
             return ExitCode::FAILURE;
         }
