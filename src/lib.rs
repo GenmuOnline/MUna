@@ -23,6 +23,7 @@ mod reset;
 mod rewards;
 mod starter;
 mod values;
+mod vault_fee;
 
 pub use boxes::{
     BoxContext, BoxEntryAdjustment, BoxMode, BoxProposal, BoxTable, BoxTables, box_declarations,
@@ -43,6 +44,7 @@ pub use post_price::{PostPriceContext, post_price_declarations};
 pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};
 pub use rewards::{RewardProposal, RewardSettings, RewardSource, reward_declarations};
 pub use starter::{StarterArgs, declarations};
+pub use vault_fee::{VaultWithdrawalFee, VaultWithdrawalKind, vault_fee_declarations};
 
 /// Version of the original starter contract, independent of the crate version.
 pub const API: u8 = 1;

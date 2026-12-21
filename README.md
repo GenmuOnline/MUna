@@ -53,6 +53,19 @@ El filtro de traslado admite `allow()`, `deny(motivo)` y `reply(texto)`. `allow(
 
 El servidor debe comprobar la sesión y la autorización, resolver los argumentos a un destinatario y un destino canónicos y validar la celda según el perfil antes de invocar el filtro. Antes de aplicar un `Allow`, debe volver a comprobar la sesión, la autorización y el destino, y validar el saldo. El servidor debe confirmar el traslado y cualquier cobro juntos. Las pruebas de MUna ejercitan el filtro en memoria.
 
+### Comisión de retiro del baúl
+
+`Module::vault_withdrawal_fee` ejecuta un único registro `MUna.on_vault_withdrawal_fee` en un entorno nuevo. El anfitrión presta una instantánea sellada: `level`, `has_pin`, `kind` (`"item"` o `"zen"`), `default_fee_zen` y `max_zen`. Solo `has_pin` indica si existe un PIN. La fórmula devuelve un entero de 0 a `max_zen`, en Zen.
+
+```luau
+MUna.on_vault_withdrawal_fee(function(withdrawal)
+    if withdrawal.kind == "item" then return 0 end
+    return withdrawal.default_fee_zen
+end)
+```
+
+`Module::validate_vault_withdrawal_fee` comprueba el registro con los límites del anfitrión. Una falla de evaluación no produce una cotización. El servidor conserva la autorización, la verificación del PIN, la selección de saldo y la transacción. Para el editor, generá `cargo run --locked --example declarations -- vault-fee`.
+
 ### Precio de /post
 
 `MUna.on_post_price(function(post) … end)` registra una sola fórmula en su propio perfil. Durante la llamada, el ejemplo [post_price.luau](examples/post_price.luau) consulta estos campos de solo lectura.
