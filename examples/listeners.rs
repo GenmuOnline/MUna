@@ -1,7 +1,7 @@
 //! Run with cargo run --locked --example listeners. No network or database.
 use muna::{
     Character, CommandConfig, CommandDecision, CommandRegistry, Limits, Module, Player,
-    PostPriceContext, Stats,
+    PostPriceContext, Stats, VaultWithdrawalFee, VaultWithdrawalKind,
 };
 use std::time::{Duration, Instant};
 
@@ -79,6 +79,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     assert_eq!(price, 9_000);
     println!("/post: {price} Zen");
+
+    let vault_fee = Module::compile(
+        "vault_fee.luau",
+        include_str!("vault_fee.luau"),
+        limits.deadline,
+    )?;
+    vault_fee.validate_vault_withdrawal_fee(limits)?;
+    let withdrawal = VaultWithdrawalFee {
+        level: character.level,
+        has_pin: true,
+        kind: VaultWithdrawalKind::Item,
+        default_fee_zen: 1_000,
+        max_zen: 50_000,
+    };
+    let item_fee = vault_fee.vault_withdrawal_fee(withdrawal, limits)?;
+    let zen_fee = vault_fee.vault_withdrawal_fee(
+        VaultWithdrawalFee {
+            kind: VaultWithdrawalKind::Zen,
+            ..withdrawal
+        },
+        limits,
+    )?;
+    assert_eq!(item_fee, 0);
+    assert_eq!(zen_fee, 1_000);
+    println!("Vault withdrawal (item): {item_fee} Zen");
+    println!("Vault withdrawal (Zen): {zen_fee} Zen");
     assert_eq!(character.zen, 8_000_000);
     Ok(())
 }
