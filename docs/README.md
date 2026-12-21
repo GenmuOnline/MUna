@@ -1,6 +1,6 @@
 # Guía de MUna
 
-MUna ejecuta reglas de Luau dentro de una aplicación Rust. En esta revisión podés preparar kits, resolver comandos y evaluar un reset con datos de prueba. La aplicación que llama al motor valida y confirma cada operación. **El adaptador de MU Server está pendiente.**
+MUna ejecuta reglas de Luau dentro de una aplicación Rust. En esta revisión podés preparar kits, resolver comandos y evaluar un reset con datos de prueba. La aplicación que llama al motor valida y confirma cada operación. `mu-server` integra MUna para los viajes. La comisión de retiro del baúl está en revisión en ese repositorio.
 
 | Si querés… | Empezá por… |
 |---|---|
@@ -8,6 +8,7 @@ MUna ejecuta reglas de Luau dentro de una aplicación Rust. En esta revisión po
 | Escribir una regla de bienvenida | [Kit para Dark Lord](../examples/welcome.luau) y [opciones de entrega](../README.md#contrato-de-kits) |
 | Agregar un alias a un comando | [Registro de ejemplo](../examples/commands.luau) y [reglas de resolución](../README.md#comandos-y-alias) |
 | Elegir qué pasa con los puntos | [Redistribuir](../examples/reset.luau) o [acumular](../examples/cumulative.luau) |
+| Cotizar un retiro del baúl | [Contrato de la comisión](../README.md#comisión-de-retiro-del-baúl) |
 | Integrar MUna desde Rust | [Anfitrión ejecutable](../examples/listeners.rs), [API pública](../src/lib.rs) y [decisión de arquitectura](adr/0001-rust-host.md) |
 | Distinguir personaje, jugador, clase y ejemplar | [Glosario](../GLOSSARY.md) y [modelo de objetos](specs/muna.md#modelo-de-objetos-de-muna) |
 
@@ -19,6 +20,7 @@ Desde la raíz, ejecutá `cargo run --locked --example listeners`. La demo usa u
 2. Para `/rr` el filtro de comando devuelve `Allow`. El anfitrión debe comprobar los permisos del nombre original antes de ejecutar el filtro. En el servidor, el NPC y el comando autorizado deberán pasar por la misma política.
 3. El perfil de reset calcula el cambio. La [regla elegida en la demo](../examples/reset.luau) propone cobrar 5.000.000 Zen, volver al nivel 1, restaurar las bases de la clase y reemplazar los 120 puntos libres por 3.300. La demo comprueba que el personaje conserva su saldo de Zen.
 4. La [fórmula de precio de post](../examples/post_price.luau) calcula 9.000 Zen para ese personaje de nivel 400 con dos publicaciones previas en 60 segundos.
+5. La [regla del baúl](../examples/vault_fee.luau) cotiza 0 Zen para un ítem y 1.000 Zen para un retiro de Zen, sin mover ni cobrar nada.
 
 La [variante acumulativa](../examples/cumulative.luau) sumaría 400 a los 120 puntos libres y conservaría los atributos asignados. Podés comparar las dos propuestas con `cargo test --locked --test reset`. Esas pruebas tampoco requieren PostgreSQL.
 
@@ -32,6 +34,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comandos | `muna::command_declarations(classes)` | Jugador y decisión en `on_command` |
 | Traslado | `muna::move_command_declarations(classes)` | `MovePlayer` y `MoveCommand` para el filtro de `/move` |
 | Precio de `/post` | `muna::post_price_declarations()` | `PostPriceContext` y el registro `on_post_price` |
+| Comisión de retiro del baúl (`vault-fee`) | `muna::vault_fee_declarations()` | `VaultWithdrawalFee` y el registro `on_vault_withdrawal_fee` |
 | Chat | `muna::chat_declarations(&profile)` | Remitente y propuesta visual en `on_chat` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 | Premios | `muna::reward_declarations(items, groups)` | Ganador, grupos de premios y definiciones en `on_win` |
@@ -59,7 +62,7 @@ En VS Code, esta configuración de proyecto carga el perfil de comandos con el m
 }
 ```
 
-Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para presentación del chat, premios y cajas, usá `target/chat.d.luau`, `target/rewards.d.luau` y `target/boxes.d.luau`, respectivamente. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
+Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para la comisión del baúl, usá `target/vault-fee.d.luau`. Para presentación del chat, premios y cajas, usá `target/chat.d.luau`, `target/rewards.d.luau` y `target/boxes.d.luau`, respectivamente. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
 
 ## Diseño y próximas entregas
 
