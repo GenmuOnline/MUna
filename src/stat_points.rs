@@ -7,7 +7,7 @@ use mlua::{AnyUserData, Error, Function, Lua, MultiValue, Result, Table, Value};
 use crate::{
     Limits, ListenerError, Module,
     catalog::{class_hint, host_keys},
-    module::{check_arity, in_phase},
+    module::{at_listener_line, check_arity, in_phase},
     values::{number, seal},
 };
 
@@ -81,13 +81,8 @@ impl Module {
                 let returned = listener.call((view, classes))?;
                 limits.check()?;
                 phase.set("decode");
-                points(returned, max_points).map_err(|error| {
-                    if let Some(line) = listener.info().line_defined {
-                        Error::runtime(format!("{}:{line}: {error}", self.name))
-                    } else {
-                        error
-                    }
-                })
+                points(returned, max_points)
+                    .map_err(|error| at_listener_line(&self.name, &listener, error))
             })
         })
         .map_err(|error| in_phase(&phase, error))

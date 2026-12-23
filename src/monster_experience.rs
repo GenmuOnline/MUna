@@ -11,7 +11,7 @@ use mlua::{AnyUserData, Error, FromLua, Function, Lua, MultiValue, Result, Table
 use crate::{
     Limits, ListenerError, Module,
     catalog::{class_hint, host_keys},
-    module::{check_arity, in_phase},
+    module::{at_listener_line, check_arity, in_phase},
     values::{method, number, plain, seal, seal_list},
 };
 
@@ -145,13 +145,8 @@ impl Module {
                 let view = kill_view(lua, kill, &classes, limits)?;
                 let returned = call_listener(lua, &listener, view, classes, &lent, &rolls, &phase)?;
                 phase.set("decode");
-                lent.proposal(lua, returned, limits).map_err(|error| {
-                    if let Some(line) = listener.info().line_defined {
-                        Error::runtime(format!("{}:{line}: {error}", self.name))
-                    } else {
-                        error
-                    }
-                })
+                lent.proposal(lua, returned, limits)
+                    .map_err(|error| at_listener_line(&self.name, &listener, error))
             })
         })
         .map_err(|error| in_phase(&phase, error))

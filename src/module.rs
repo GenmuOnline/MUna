@@ -273,6 +273,23 @@ pub(crate) fn check_arity(listener: &Function, event: &str, lent: [&str; 2]) -> 
     )))
 }
 
+/// Point a rejected result at the line which defines the listener.
+pub(crate) fn at_listener_line(
+    module: &str,
+    listener: &Function,
+    error: mlua::Error,
+) -> mlua::Error {
+    let Some(line) = listener.info().line_defined else {
+        return error;
+    };
+    // The bare text of a runtime error, so that wrapping it does not name its kind twice.
+    let message = match error {
+        mlua::Error::RuntimeError(message) => message,
+        other => other.to_string(),
+    };
+    mlua::Error::runtime(format!("{module}:{line}: {message}"))
+}
+
 /// Start the message with the phase the profile had reached when it failed.
 pub(crate) fn in_phase(phase: &Cell<&str>, mut error: ListenerError) -> ListenerError {
     error.message = format!("{}: {}", phase.get(), error.message);

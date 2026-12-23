@@ -485,3 +485,13 @@ fn two_modules_share_no_state_or_borrowed_class() {
     assert_eq!(points(&rule("return 5"), dark_lord(), 7).unwrap(), 5);
     assert_eq!(points(&keeping, dark_lord(), 7).unwrap(), 1);
 }
+
+#[test]
+fn a_rejected_result_says_runtime_error_once() {
+    let error = points(&rule("return 9"), dark_lord(), 7).unwrap_err();
+    assert_eq!(
+        error.message,
+        "decode: runtime error: stat_points.luau:1: \
+         stat points must be a whole number from 0 to 7, not 9"
+    );
+}
