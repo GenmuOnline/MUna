@@ -16,6 +16,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 | Precio de `/post` | [post_price](examples/post_price.luau) | `Module::validate_post_price` y `Module::post_price` | `post_price_declarations` |
 | Comisión de retiro del baúl | [vault_fee](examples/vault_fee.luau) | `Module::validate_vault_withdrawal_fee` y `Module::vault_withdrawal_fee` | `vault_fee_declarations` |
 | Pérdida de Zen al morir | [death_zen_loss](examples/death_zen_loss.luau) | `Module::validate_death_zen_loss` y `Module::death_zen_loss` | `death_zen_loss_declarations` |
+| Pérdida de Zen al morir con baúles | [death_zen_selected_vault](examples/death_zen_selected_vault.luau) | `Module::validate_death_zen_loss` y `Module::death_zen_losses` | `death_zen_vault_declarations` |
 | Chat | [chat](examples/chat.luau) | `Module::prepare_chat` y `PreparedChat::present` | `chat_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 | Premios | [grupo](examples/reward-ancient.luau), [ajustes](examples/reward-excellent.luau) o [pieza fija](examples/reward-fixed.luau) | `Module::on_win` | `reward_declarations` |
@@ -88,9 +89,33 @@ La fórmula recibe estos campos de solo lectura.
 | `death.carried_zen` | Zen de la mochila, de 0 a 4.294.967.295. |
 | `death.default_loss_zen` | Pérdida que calculó el servidor con su configuración. No debe superar `carried_zen`. |
 
-Devuelve exactamente un entero entre 0 y `carried_zen`. Cero significa que no se pierde Zen. La regla no puede leer el baúl ni modificar saldos.
+Devuelve exactamente un entero entre 0 y `carried_zen`. Cero significa que no se pierde Zen. El perfil de mochila, `Module::death_zen_loss`, solo proporciona estos cinco campos.
 
 `Module::validate_death_zen_loss` comprueba el registro. La fórmula se ejecuta con `Module::death_zen_loss`, por eso conviene probarla con datos representativos antes de publicarla. Ante un error no hay resultado. El servidor decide qué hacer, confirma el descuento y conserva la revisión anterior si rechaza una candidata. Para el editor, obtené las declaraciones con `cargo run --locked --example declarations -- death-zen-loss`.
+
+#### Cobrar también a los baúles
+
+Con `Module::death_zen_losses`, el servidor entrega en `death.vaults` todos los baúles disponibles de la cuenta, desde el principal (0) hasta el último que habilita el mundo. El administrador elige en Luau a cuáles cobrar y bajo qué condiciones. La regla usa el mismo registro `MUna.on_death_zen_loss` y recibe también los cinco campos de la mochila.
+
+`death.vaults` es una lista de solo lectura, ordenada por posición, con índices de 1 a `#death.vaults`. Usá `vault.position` como clave de los descuentos. El primer elemento de la lista corresponde al baúl 0 cuando está disponible. Un índice numérico fuera de la lista devuelve `nil`. Una clave de otro tipo, incluso `nil`, invalida la regla. Si buscás el baúl seleccionado, contemplá que puede no haber ninguno antes de usar el índice.
+
+| Campo | Valor |
+| --- | --- |
+| `vault.position` | Identificador real del baúl, de 0 a 65.535. El 0 es el principal. |
+| `vault.zen` | Saldo del baúl en Zen. |
+| `vault.selected` | Verdadero en el baúl seleccionado. Puede no haber ninguno. |
+| `vault.default_loss_zen` | Pérdida por defecto que calculó el servidor. |
+
+La regla devuelve una de estas dos formas.
+
+- `return mochila`. Cada baúl conserva su `default_loss_zen`.
+- `return mochila, { [0] = importe, [2] = importe }`. Las claves son posiciones. La tabla reemplaza todos los valores por defecto y un baúl omitido pierde cero.
+
+Escribí siempre las claves. `{ 5, 9 }` significa las posiciones 1 y 2. `ipairs(death.vaults)` recorre todos y termina al final de la lista. Una posición que no está en `death.vaults`, un importe mayor que el saldo, un decimal, un negativo, un texto o un tercer valor rechazan toda la evaluación. La regla no ve cuentas, ítems ni PIN y no modifica saldos.
+
+Los ejemplos de [cobrar a los baúles 0 y 2](examples/death_zen_two_vaults.luau) y [cobrar solo al seleccionado](examples/death_zen_selected_vault.luau) usan un 1 % ilustrativo y conservan la pérdida de la mochila. Para eximir a todos los baúles, incluso al principal, devolvé `return death.default_loss_zen, {}`. Para el editor, usá `cargo run --locked --example declarations -- death-zen-vaults`.
+
+El editor permite algunas expresiones que el servidor rechaza al evaluar la regla, como sustituir un elemento de la lista o devolver más de una tabla. Probá la regla con una mochila vacía, varios baúles y saldos que obliguen a redondear.
 
 ### Precio de /post
 

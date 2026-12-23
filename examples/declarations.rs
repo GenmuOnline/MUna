@@ -13,6 +13,7 @@ fn main() -> ExitCode {
         Some("post-price") => muna::post_price_declarations().to_owned(),
         Some("vault-fee") => muna::vault_fee_declarations().to_owned(),
         Some("death-zen-loss") => muna::death_zen_loss_declarations().to_owned(),
+        Some("death-zen-vaults") => muna::death_zen_vault_declarations().to_owned(),
         Some("chat") => {
             let profile =
                 muna::ChatProfile::new(&[(muna::ChatChannel::Whisper, &["Default", "Cyan"])])
@@ -24,7 +25,7 @@ fn main() -> ExitCode {
         Some("boxes") => muna::box_declarations(items, box_tables, &["festival"]),
         _ => {
             eprintln!(
-                "Usage: cargo run --example declarations -- <starter|commands|move|post-price|vault-fee|death-zen-loss|chat|reset|rewards|boxes>"
+                "Usage: cargo run --example declarations -- <starter|commands|move|post-price|vault-fee|death-zen-loss|death-zen-vaults|chat|reset|rewards|boxes>"
             );
             return ExitCode::FAILURE;
         }

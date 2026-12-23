@@ -10,6 +10,7 @@ MUna ejecuta reglas de Luau dentro de una aplicación Rust. En esta revisión po
 | Elegir qué pasa con los puntos | [Redistribuir](../examples/reset.luau) o [acumular](../examples/cumulative.luau) |
 | Cotizar un retiro del baúl | [Contrato de la comisión](../README.md#comisión-de-retiro-del-baúl) |
 | Elegir cuánto Zen se pierde al morir | [Contrato de la pérdida](../README.md#pérdida-de-zen-al-morir) |
+| Cobrar también a los baúles al morir | [Contrato y recetas](../README.md#cobrar-también-a-los-baúles) |
 | Integrar MUna desde Rust | [Anfitrión ejecutable](../examples/listeners.rs), [API pública](../src/lib.rs) y [decisión de arquitectura](adr/0001-rust-host.md) |
 | Distinguir personaje, jugador, clase y ejemplar | [Glosario](../GLOSSARY.md) y [modelo de objetos](specs/muna.md#modelo-de-objetos-de-muna) |
 
@@ -37,6 +38,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Precio de `/post` | `muna::post_price_declarations()` | `PostPriceContext` y el registro `on_post_price` |
 | Comisión de retiro del baúl (`vault-fee`) | `muna::vault_fee_declarations()` | `VaultWithdrawalFee` y el registro `on_vault_withdrawal_fee` |
 | Pérdida de Zen al morir (`death-zen-loss`) | `muna::death_zen_loss_declarations()` | `DeathZenLoss` y el registro `on_death_zen_loss` |
+| Pérdida al morir con baúles (`death-zen-vaults`) | `muna::death_zen_vault_declarations()` | `DeathZenLoss` con `vaults`, `DeathVault` y el registro `on_death_zen_loss` |
 | Chat | `muna::chat_declarations(&profile)` | Remitente y propuesta visual en `on_chat` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 | Premios | `muna::reward_declarations(items, groups)` | Ganador, grupos de premios y definiciones en `on_win` |
@@ -64,7 +66,7 @@ En VS Code, esta configuración de proyecto carga el perfil de comandos con el m
 }
 ```
 
-Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para la comisión del baúl, usá `target/vault-fee.d.luau`. Para la pérdida de Zen al morir, usá `target/death-zen-loss.d.luau`. Para presentación del chat, premios y cajas, usá `target/chat.d.luau`, `target/rewards.d.luau` y `target/boxes.d.luau`, respectivamente. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
+Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para la comisión del baúl, usá `target/vault-fee.d.luau`. Para la pérdida de Zen al morir, usá `target/death-zen-loss.d.luau`, o `target/death-zen-vaults.d.luau` si el servidor presta baúles. Para presentación del chat, premios y cajas, usá `target/chat.d.luau`, `target/rewards.d.luau` y `target/boxes.d.luau`, respectivamente. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
 
 ## Diseño y próximas entregas
 

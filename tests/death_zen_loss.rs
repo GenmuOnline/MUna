@@ -98,7 +98,7 @@ fn invalid_results_and_access_produce_no_loss() {
         ("return 1/0", "invalid unsigned integer"),
         ("return", "must return one loss"),
         ("return 0, 1", "must return one loss"),
-        ("return 1001", "exceeds carried_zen (1000)"),
+        ("return 1001", "exceeds carried_zen"),
         ("death.carried_zen = 5000 return 5000", "readonly"),
         ("death.vault_zen = 1 return 0", "readonly"),
         ("return death.vault_zen", "unknown death.vault_zen"),
@@ -239,5 +239,18 @@ fn the_editor_profile_exposes_only_the_death_hook() {
     assert_eq!(hooks, 1, "{profile}");
     assert!(
         profile.contains("read on_death_zen_loss: (callback: (death: DeathZenLoss) -> number)")
+    );
+}
+
+#[test]
+fn a_rule_cannot_hide_an_impossible_backpack_default() {
+    let input = DeathZenLoss {
+        carried_zen: 29,
+        ..death()
+    };
+    assert_rejected(
+        loss(&formula("return 0"), input).unwrap_err(),
+        "default_loss_zen exceeds carried_zen",
+        "invalid host input",
     );
 }
