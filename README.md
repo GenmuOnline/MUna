@@ -207,7 +207,7 @@ Probá la fórmula en los dos modos antes de activarla. Para el editor, el servi
 
 ### Puntos de atributo por nivel
 
-`MUna.on_stat_points` registra una sola fórmula que decide cuántos puntos de atributo gana un personaje al subir a un nivel, para cuando la tabla del TOML no alcanza. Es un contrato nuevo, en su primera revisión, independiente de `muna::API`, que versiona los kits. MUna ofrece el contrato. `mu-world` todavía no lo conecta, así que hoy solo se prueba con datos de ensayo. La regla no otorga nada por sí sola.
+`MUna.on_stat_points` registra una sola fórmula que decide cuántos puntos de atributo gana un personaje al subir a un nivel, para cuando la tabla del TOML no alcanza. Es un contrato nuevo, en su primera revisión, independiente de `muna::API`, que versiona los kits. MUna ofrece el contrato. `mu-world` todavía no lo conecta, así que hoy solo se prueba con datos de ensayo. La regla no otorga nada por sí sola ni ve al personaje: recibe solo los tres datos de la tabla de abajo.
 
 El ejemplo [stat_points.luau](examples/stat_points.luau) usa valores de ensayo. No es la regla de un mundo real.
 
@@ -220,17 +220,23 @@ MUna.on_stat_points(function(level_up, classes)
 end)
 ```
 
-La fórmula recibe `level_up` y `classes`, el catálogo de clases de la generación, ambos de solo lectura durante la llamada. Puede declarar solo `level_up`.
+La fórmula recibe `level_up` y `classes`, el catálogo de clases de la generación, ambos de solo lectura durante la llamada. `classes` llega como segundo argumento: no existe como variable global. La función puede declarar solo `level_up`. Declarar más de dos parámetros, o `...`, se rechaza al registrarla. Una clave que la generación no tiene, como `classes.dark_lrod`, detiene la regla y, si hay una parecida, MUna la sugiere.
 
 | Campo | Valor |
 | --- | --- |
 | `level_up.class` | El objeto de la clase del personaje en `classes`. Se compara por igualdad, y `class.key` da la clave estable. |
 | `level_up.level` | El nivel recién alcanzado, de 1 a 65.535. |
-| `level_up.default_points` | Los puntos que calculó el servidor con su tabla, con su bono si lo hubo, de 0 a 65.535. |
+| `level_up.default_points` | Los puntos de la tabla TOML del servidor para esa clase y ese nivel, sin bonos de ningún personaje, de 0 a 65.535. |
 
-La regla devuelve exactamente un número: un entero entre 0 y el máximo que el servidor fija en cada llamada. Cero es válido y `-0.0` vale 0. Un negativo, una fracción, un texto, una tabla, `NaN`, infinito, un importe mayor que el máximo, ningún valor o más de uno rechazan la evaluación. MUna no compara `default_points` con ese máximo: si la tabla del servidor lo supera, devolverlo tal cual se rechaza.
+La regla devuelve exactamente un número: un entero entre 0 y el máximo que el servidor fija en cada llamada. Un negativo, una fracción, un texto, una tabla, `NaN`, infinito, un número mayor que el máximo, ningún valor o más de uno rechazan la evaluación. El mensaje dice qué devolvió la regla y cuál era el máximo. MUna no compara `default_points` con ese máximo: si la tabla del servidor lo supera, devolverlo tal cual se rechaza.
 
-`Module::validate_stat_points` comprueba el registro. `Module::stat_points` recibe además las claves de clase de la generación y rechaza una clase del servidor que no esté en ellas. Cada llamada usa una VM nueva y lleva su propio presupuesto. El mensaje de un error empieza con la fase que falló: `load`, `validation` de los datos del servidor, `call` o `decode`. Probá la regla con cada clase y con los niveles donde cambia. Para el editor, el servidor genera `stat_points_declarations(classes)`. Con las clases de prueba, usá `cargo run --locked --example declarations -- stat-points`.
+Decisión: `-0.0` se acepta como 0, igual que en la experiencia por monstruo. Es lo que da en Luau una cuenta como `-(a - b)` cuando `a` es igual a `b`.
+
+Para redondear hacia abajo usá `//`, por ejemplo `level_up.default_points * 12 // 10`. La biblioteca `math` no está disponible.
+
+`Module::validate_stat_points` comprueba el registro. `Module::stat_points` recibe además las claves de clase de la generación y rechaza una clase del servidor que no esté en ellas. Cada llamada usa una VM nueva y lleva su propio presupuesto. El mensaje de un error empieza con la fase que falló: `load` (el catálogo, la carga del módulo y el préstamo de la vista), `validation` de la clase que presta el servidor, `call` o `decode`. Probá la regla con cada clase y con los niveles donde cambia.
+
+En el servidor está previsto, y todavía no conectado, que la regla se evalúe al arrancar para cada clase y nivel. Si falla una sola evaluación se rechaza el conjunto completo y el mundo no abre: la tabla TOML no se usa como respaldo. Para el editor, el servidor genera `stat_points_declarations(classes)`. Con las clases de prueba, usá `cargo run --locked --example declarations -- stat-points`.
 
 ### Precio de /post
 
