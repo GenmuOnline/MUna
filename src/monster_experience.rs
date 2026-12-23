@@ -10,6 +10,7 @@ use mlua::{AnyUserData, Error, FromLua, Function, Lua, MultiValue, Result, Table
 
 use crate::{
     Limits, ListenerError, Module,
+    module::in_phase,
     values::{close, method, number, plain, seal, seal_list},
 };
 
@@ -186,11 +187,6 @@ fn check_arity(listener: &Function) -> Result<()> {
          but the rule declares {}{variadic}",
         info.num_params
     )))
-}
-
-fn in_phase(phase: &Cell<&str>, mut error: ListenerError) -> ListenerError {
-    error.message = format!("{}: {}", phase.get(), error.message);
-    error
 }
 
 /// Invoke the rule with the roll methods, which expire when this returns.

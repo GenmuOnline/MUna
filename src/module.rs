@@ -1,4 +1,4 @@
-use std::{fmt, num::NonZeroUsize, sync::Arc, time::Instant};
+use std::{cell::Cell, fmt, num::NonZeroUsize, sync::Arc, time::Instant};
 
 use mlua::{
     Function, Lua, LuaOptions, MultiValue, Scope, StdLib, Table, Value, VmState,
@@ -255,6 +255,12 @@ impl fmt::Display for ListenerError {
     }
 }
 impl std::error::Error for ListenerError {}
+
+/// Start the message with the phase the profile had reached when it failed.
+pub(crate) fn in_phase(phase: &Cell<&str>, mut error: ListenerError) -> ListenerError {
+    error.message = format!("{}: {}", phase.get(), error.message);
+    error
+}
 
 impl Module {
     pub(crate) fn evaluate<'a, T>(
