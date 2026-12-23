@@ -582,6 +582,7 @@ Se eligió preparar todos los contratos por etapas. El administrador registra un
 | Disponible en MUna | `on_vault_withdrawal_fee` | Vista de solo lectura de un retiro del baúl y cotización de su comisión en Zen. |
 | Disponible en MUna | `on_death_zen_loss` | Pérdida de Zen de la mochila y, si el anfitrión los ofrece, de los baúles disponibles al morir por un monstruo. El servidor valida y aplica el cobro. |
 | Disponible en MUna | `on_monster_experience` | Aportantes o miembros de un grupo de una muerte confirmada y propuesta de experiencia base. La [referencia](../../README.md#experiencia-por-monstruo) fija el contrato. La integración en el servidor está pendiente. |
+| Disponible en MUna | `on_stat_points` | Clase, nivel alcanzado y puntos de la tabla del servidor, y decisión de cuántos puntos de atributo se ganan. La [referencia](../../README.md#puntos-de-atributo-por-nivel) fija el contrato. La integración en el servidor está pendiente. |
 | Siguiente | `on_chat`, `on_post_price` | Presentación por canal y cálculo del precio en módulos separados. |
 | Posterior | `on_win`, `on_box_open` | Ganador confirmado o apertura concreta, con los grupos del mundo. |
 | Posterior | `on_exit_request` | Cuenta regresiva para una [salida solicitada desde el menú](#salida-del-personaje). |

@@ -8,7 +8,7 @@ En `mu-world` ya se pueden configurar [viajes](https://github.com/GenmuOnline/mu
 
 ## Probar los listeners
 
-Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example listeners`. El [anfitrión de ejemplo](examples/listeners.rs) presta un Dark Lord de nivel 400 con diez resets. `/lvl` informa el nivel, `/rr ahora` rechaza los argumentos y `/rr` propone el nivel 1, las bases de su clase y 3.300 puntos libres por 5.000.000 Zen. El saldo queda intacto. También propone 24 de experiencia base para un Bull Fighter.
+Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example listeners`. El [anfitrión de ejemplo](examples/listeners.rs) presta un Dark Lord de nivel 400 con diez resets. `/lvl` informa el nivel, `/rr ahora` rechaza los argumentos y `/rr` propone el nivel 1, las bases de su clase y 3.300 puntos libres por 5.000.000 Zen. El saldo queda intacto. También propone 24 de experiencia base para un Bull Fighter y 8 puntos de atributo para un Dark Lord que llega al nivel 221 con 7 en la tabla del servidor.
 
 | Perfil | Módulo de ejemplo | Entrada desde Rust | Declaraciones para el editor |
 |---|---|---|---|
@@ -20,6 +20,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 | Pérdida de Zen al morir | [death_zen_loss](examples/death_zen_loss.luau) | `Module::validate_death_zen_loss` y `Module::death_zen_loss` | `death_zen_loss_declarations` |
 | Pérdida de Zen al morir con baúles | [death_zen_selected_vault](examples/death_zen_selected_vault.luau) | `Module::validate_death_zen_loss` y `Module::death_zen_losses` | `death_zen_vault_declarations` |
 | Experiencia por monstruo | [monster_experience](examples/monster_experience.luau) | `Module::validate_monster_experience` y `Module::monster_experience` | `monster_experience_declarations` |
+| Puntos de atributo por nivel | [stat_points](examples/stat_points.luau) | `Module::validate_stat_points` y `Module::stat_points` | `stat_points_declarations` |
 | Chat | [chat](examples/chat.luau) | `Module::prepare_chat` y `PreparedChat::present` | `chat_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 | Premios | [grupo](examples/reward-ancient.luau), [ajustes](examples/reward-excellent.luau) o [pieza fija](examples/reward-fixed.luau) | `Module::on_win` | `reward_declarations` |
@@ -203,6 +204,33 @@ La regla puede listar las partes en cualquier orden. El servidor las recibe en e
 | `decode` | Comprobar y copiar la propuesta. |
 
 Probá la fórmula en los dos modos antes de activarla. Para el editor, el servidor genera `monster_experience_declarations(classes)` con las claves que ya validó. Con las clases de prueba, usá `cargo run --locked --example declarations -- monster-experience`.
+
+### Puntos de atributo por nivel
+
+`MUna.on_stat_points` registra una sola fórmula que decide cuántos puntos de atributo gana un personaje al subir a un nivel, para cuando la tabla del TOML no alcanza. Es un contrato nuevo, en su primera revisión, independiente de `muna::API`, que versiona los kits. MUna ofrece el contrato. `mu-world` todavía no lo conecta, así que hoy solo se prueba con datos de ensayo. La regla no otorga nada por sí sola.
+
+El ejemplo [stat_points.luau](examples/stat_points.luau) usa valores de ensayo. No es la regla de un mundo real.
+
+```luau
+MUna.on_stat_points(function(level_up, classes)
+    if level_up.class == classes.dark_lord and level_up.level >= 221 then
+        return level_up.default_points + 1
+    end
+    return level_up.default_points
+end)
+```
+
+La fórmula recibe `level_up` y `classes`, el catálogo de clases de la generación, ambos de solo lectura durante la llamada. Puede declarar solo `level_up`.
+
+| Campo | Valor |
+| --- | --- |
+| `level_up.class` | El objeto de la clase del personaje en `classes`. Se compara por igualdad, y `class.key` da la clave estable. |
+| `level_up.level` | El nivel recién alcanzado, de 1 a 65.535. |
+| `level_up.default_points` | Los puntos que calculó el servidor con su tabla, con su bono si lo hubo, de 0 a 65.535. |
+
+La regla devuelve exactamente un número: un entero entre 0 y el máximo que el servidor fija en cada llamada. Cero es válido y `-0.0` vale 0. Un negativo, una fracción, un texto, una tabla, `NaN`, infinito, un importe mayor que el máximo, ningún valor o más de uno rechazan la evaluación. MUna no compara `default_points` con ese máximo: si la tabla del servidor lo supera, devolverlo tal cual se rechaza.
+
+`Module::validate_stat_points` comprueba el registro. `Module::stat_points` recibe además las claves de clase de la generación y rechaza una clase del servidor que no esté en ellas. Cada llamada usa una VM nueva y lleva su propio presupuesto. El mensaje de un error empieza con la fase que falló: `load`, `validation` de los datos del servidor, `call` o `decode`. Probá la regla con cada clase y con los niveles donde cambia. Para el editor, el servidor genera `stat_points_declarations(classes)`. Con las clases de prueba, usá `cargo run --locked --example declarations -- stat-points`.
 
 ### Precio de /post
 
