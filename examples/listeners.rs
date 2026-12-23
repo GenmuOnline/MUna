@@ -1,7 +1,8 @@
 //! Run with cargo run --locked --example listeners. No network or database.
 use muna::{
-    Character, CommandConfig, CommandDecision, CommandRegistry, Limits, Module, Player,
-    PostPriceContext, Stats, VaultWithdrawalFee, VaultWithdrawalKind,
+    Character, CommandConfig, CommandDecision, CommandRegistry, ExperienceContributor,
+    ExperienceDivision, ExperienceMember, ExperienceRecipient, Limits, Module, MonsterExperience,
+    Player, PostPriceContext, Stats, VaultWithdrawalFee, VaultWithdrawalKind,
 };
 use std::time::{Duration, Instant};
 
@@ -106,5 +107,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Vault withdrawal (item): {item_fee} Zen");
     println!("Vault withdrawal (Zen): {zen_fee} Zen");
     assert_eq!(character.zen, 8_000_000);
+
+    monster_experience(limits)
+}
+
+fn monster_experience(limits: Limits) -> Result<(), Box<dyn std::error::Error>> {
+    let rule = Module::compile(
+        "monster_experience.luau",
+        include_str!("monster_experience.luau"),
+        limits.deadline,
+    )?;
+    rule.validate_monster_experience(limits)?;
+    // One Bull Fighter of level 6, killed by a lone player who dealt all the damage.
+    let contributions = [ExperienceContributor {
+        member: ExperienceMember {
+            recipient: ExperienceRecipient(1.try_into()?),
+            level: 1.try_into()?,
+            class_key: "dark_knight",
+        },
+        damage: 100.try_into()?,
+    }];
+    let kill = MonsterExperience {
+        monster_level: 6,
+        monster_max_life: 100.try_into()?,
+        finisher_level: 1.try_into()?,
+        contributions: &contributions,
+        division: ExperienceDivision::Individual,
+    };
+    // A live host draws from its own die. The trial rule asks for no roll.
+    let proposal = rule.monster_experience(&kill, |_| 0, limits)?;
+    assert_eq!(proposal.shares[0].base_experience, 24);
+    println!("Monster experience: {proposal:?}");
     Ok(())
 }
