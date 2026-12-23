@@ -19,6 +19,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 | Comisión de retiro del baúl | [vault_fee](examples/vault_fee.luau) | `Module::validate_vault_withdrawal_fee` y `Module::vault_withdrawal_fee` | `vault_fee_declarations` |
 | Pérdida de Zen al morir | [death_zen_loss](examples/death_zen_loss.luau) | `Module::validate_death_zen_loss` y `Module::death_zen_loss` | `death_zen_loss_declarations` |
 | Pérdida de Zen al morir con baúles | [death_zen_selected_vault](examples/death_zen_selected_vault.luau) | `Module::validate_death_zen_loss` y `Module::death_zen_losses` | `death_zen_vault_declarations` |
+| Experiencia por monstruo | [monster_experience](examples/monster_experience.luau) | `Module::validate_monster_experience` y `Module::monster_experience` | `monster_experience_declarations` |
 | Chat | [chat](examples/chat.luau) | `Module::prepare_chat` y `PreparedChat::present` | `chat_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 | Premios | [grupo](examples/reward-ancient.luau), [ajustes](examples/reward-excellent.luau) o [pieza fija](examples/reward-fixed.luau) | `Module::on_win` | `reward_declarations` |
@@ -120,6 +121,58 @@ Escribí siempre las claves. `{ 5, 9 }` significa las posiciones 1 y 2. `ipairs(
 Los ejemplos de [cobrar a los baúles 0 y 2](examples/death_zen_two_vaults.luau) y [cobrar solo al seleccionado](examples/death_zen_selected_vault.luau) usan un 1 % ilustrativo y conservan la pérdida de la mochila. Para eximir a todos los baúles, incluso al principal, devolvé `return death.default_loss_zen, {}`. Para el editor, usá `cargo run --locked --example declarations -- death-zen-vaults`.
 
 El editor permite algunas expresiones que el servidor rechaza al evaluar la regla, como sustituir un elemento de la lista o devolver más de una tabla. Probá la regla con una mochila vacía, varios baúles y saldos que obliguen a redondear.
+
+### Experiencia por monstruo
+
+`MUna.on_monster_experience` registra una sola fórmula que propone la experiencia base de una muerte. MUna ofrece el contrato. `mu-world` todavía no lo conecta, así que hoy solo se prueba con datos de ensayo. La propuesta es la base anterior a los topes, las tasas y los bonos del servidor, que no otorga nada por sí sola.
+
+El ejemplo [monster_experience.luau](examples/monster_experience.luau) usa valores fijos de ensayo. No es la fórmula de un mundo real.
+
+```luau
+MUna.on_monster_experience(function(kill)
+    local shares = {}
+    if kill.mode == "individual" then
+        for index, contribution in ipairs(kill.contributions) do
+            shares[index] = { recipient = contribution.recipient, base_experience = 24 }
+        end
+        return { shares = shares }
+    end
+
+    for index, member in ipairs(kill.party_members) do
+        shares[index] = { recipient = member.recipient, base_experience = 14 }
+    end
+    return { shares = shares, party_total = if #shares == 0 then 0 else 24 }
+end)
+```
+
+La fórmula recibe `kill`, de solo lectura durante la llamada.
+
+| Campo | Valor |
+| --- | --- |
+| `kill.mode` | `"individual"` o `"party"`. |
+| `kill.monster_level` | Nivel del monstruo, de 0 a 65.535. |
+| `kill.monster_max_life` | Vida máxima del monstruo, de 1 a 4.294.967.295. |
+| `kill.finisher_level` | Nivel del rematador efectivo, de 1 a 65.535. Puede no figurar en ninguna lista. |
+| `kill.contributions` | Lista de quienes hicieron daño, en el orden del servidor. Cada uno trae `recipient`, `level`, `class_key` y `damage`. |
+| `kill.party_members` | Lista de miembros del grupo que cuentan, con `recipient`, `level` y `class_key`. En modo individual está vacía. |
+
+`recipient` es un número de 1 a 65.535 que identifica a un personaje dentro de esta llamada. Si el mismo personaje está en las dos listas, el servidor le presta el mismo número.
+
+| Método | Sorteo |
+| --- | --- |
+| `kill:roll_for(recipient)` | En modo individual, un valor de 0 a 32.767 para ese aportante. |
+| `kill:party_roll()` | En modo grupo, un único valor de 0 a 32.767 para todo el grupo. Requiere al menos un miembro. |
+
+Cada sorteo se pide como máximo una vez. Pedirlo de nuevo, hacerlo en el otro modo o nombrar a quien no aportó invalida la evaluación. Si la regla no llama al método, el servidor no sortea.
+
+La regla devuelve una sola tabla.
+
+- En modo individual, `{ shares = { { recipient = 1, base_experience = 24 } } }`, con exactamente una parte por aportante.
+- En modo grupo, `{ shares = { ... }, party_total = 24 }`, con exactamente una parte por miembro y el total común antes del reparto. `party_total` es obligatorio aunque el grupo esté vacío. MUna no comprueba que coincida con la suma de las partes.
+
+Las partes con cero se escriben igual. `base_experience` y `party_total` son enteros desde 0 y menores que 2^64. Por encima de 2^53 Luau no puede representar todos los enteros, y se recibe el valor que Luau haya calculado. Una fracción, un negativo, un texto, `NaN`, infinito, un campo de más, un hueco en la lista, un destinatario repetido, ajeno o ausente, o un segundo valor de retorno rechazan la propuesta completa.
+
+`Module::validate_monster_experience` comprueba el registro. Probá la fórmula en los dos modos antes de activarla. Para el editor, usá `cargo run --locked --example declarations -- monster-experience`.
 
 ### Precio de /post
 
