@@ -6,7 +6,7 @@ use mlua::{AnyUserData, Error, Function, Lua, MultiValue, Result, Table, Value};
 
 use crate::{
     Limits, ListenerError, Module,
-    module::in_phase,
+    module::{check_parameters, in_phase},
     values::{number, seal},
 };
 
@@ -19,7 +19,8 @@ pub struct StatLevelUp<'data> {
     pub class: &'data str,
     /// The level just reached.
     pub level: NonZeroU16,
-    /// Points from the host's own table, with its bonuses.
+    /// Points of the host's own table for this class and level, with no
+    /// character's bonus.
     pub default_points: u16,
 }
 
@@ -46,6 +47,9 @@ impl Module {
     /// `classes` are the class keys of the generation. The rule receives them as
     /// its second argument, and the lent class must be one of them.
     ///
+    /// `default_points` is not compared with `max_points`: a rule which returns a
+    /// table value above the maximum is rejected.
+    ///
     /// A failed evaluation supplies no points. Its message starts with the phase
     /// which failed: `load`, `validation` of the host's facts, `call` or `decode`.
     pub fn stat_points(
@@ -56,17 +60,21 @@ impl Module {
         limits: Limits,
     ) -> std::result::Result<u16, ListenerError> {
         let phase = Cell::new("load");
+        // A deadline check closes each step, so that a late step is the one reported.
         self.evaluate(EVENT, classes, limits, |lua, _, classes| {
+            limits.check()?;
             phase.set("validation");
             let class: AnyUserData = classes
                 .get(level_up.class)
                 .map_err(|error| Error::runtime(format!("class of the level up: {error}")))?;
+            limits.check()?;
             phase.set("load");
             let listener = self.load_stat_points(lua)?;
-            phase.set("call");
             let view = level_up_view(lua, level_up, class)?;
             limits.check()?;
+            phase.set("call");
             let returned = listener.call((view, classes))?;
+            limits.check()?;
             phase.set("decode");
             points(returned, max_points).map_err(|error| {
                 if let Some(line) = listener.info().line_defined {
@@ -88,6 +96,7 @@ impl Module {
             if listener.is_some() {
                 return Err(Error::runtime("duplicate on_stat_points"));
             }
+            check_parameters(EVENT, function, 2)?;
             listener = Some(function.clone());
             Ok(())
         })?;
@@ -112,8 +121,52 @@ fn points(mut returned: MultiValue, max_points: u16) -> Result<u16> {
         .ok()
         .filter(|&points| points <= max_points)
         .ok_or_else(|| {
+            // A number is safe to repeat. Any other value only names its type.
+            let returned = match &*value {
+                Value::Integer(n) => n.to_string(),
+                // `Debug` keeps a tiny or huge number short, as in `1e-300`.
+                Value::Number(n) => format!("{n:?}"),
+                other => other.type_name().to_owned(),
+            };
             Error::runtime(format!(
-                "stat points must be a whole number from 0 to {max_points}"
+                "stat points must be a whole number from 0 to {max_points}, not {returned}"
             ))
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lent_class_expires_when_the_rule_returns_or_fails() -> Result<()> {
+        let lua = Lua::new();
+        let level_up = StatLevelUp {
+            class: "dark_lord",
+            level: NonZeroU16::MIN,
+            default_points: 5,
+        };
+        for (outcome, succeeds) in [("return 1", true), ("error('failed rule')", false)] {
+            let listener: Function = lua
+                .load(format!(
+                    "return function(level_up) saved = level_up.class {outcome} end"
+                ))
+                .eval()?;
+            lua.scope(|scope| {
+                let classes = crate::catalog::classes(&lua, scope, &["dark_lord"])?;
+                let view = level_up_view(&lua, &level_up, classes.get("dark_lord")?)?;
+                let returned = listener.call::<MultiValue>((view, classes));
+                assert_eq!(returned.is_ok(), succeeds, "{outcome}");
+                assert_eq!(lua.load("return saved.key").eval::<String>()?, "dark_lord");
+                Ok(())
+            })?;
+            let error = lua
+                .load("return saved.key")
+                .eval::<Value>()
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("destructed"), "{outcome}: {error}");
+        }
+        Ok(())
+    }
 }

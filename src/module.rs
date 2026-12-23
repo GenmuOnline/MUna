@@ -256,6 +256,25 @@ impl fmt::Display for ListenerError {
 }
 impl std::error::Error for ListenerError {}
 
+/// Reject a rule which declares more than its profile lends, so that a parameter
+/// never reads `nil` in silence. A C function always counts as variadic.
+pub(crate) fn check_parameters(event: &str, listener: &Function, lent: u8) -> mlua::Result<()> {
+    let info = listener.info();
+    if info.num_params <= lent && !info.is_vararg {
+        return Ok(());
+    }
+    let declared = info.num_params;
+    let noun = if declared == 1 {
+        "parameter"
+    } else {
+        "parameters"
+    };
+    let rest = if info.is_vararg { " and `...`" } else { "" };
+    Err(mlua::Error::runtime(format!(
+        "{event} callback declares {declared} {noun}{rest}; expected at most {lent} and no `...`"
+    )))
+}
+
 /// Start the message with the phase the profile had reached when it failed.
 pub(crate) fn in_phase(phase: &Cell<&str>, mut error: ListenerError) -> ListenerError {
     error.message = format!("{}: {}", phase.get(), error.message);
