@@ -1,6 +1,6 @@
 # MUna
 
-Biblioteca independiente en Rust con `mlua 0.12.3` y Luau. M1 conserva la API 1 de kits. M2 agrega entradas separadas para comandos y reset. La biblioteca permite probar reglas sin PostgreSQL ni un servidor instalado. `mu-server` integra MUna para los viajes. La comisión de retiro del baúl está en revisión en ese repositorio.
+Biblioteca independiente en Rust con `mlua 0.12.3` y Luau. M1 conserva la API 1 de kits. M2 agrega entradas separadas para comandos y reset. La biblioteca permite probar reglas sin PostgreSQL ni un servidor instalado. `mu-server` integra MUna para los viajes. La comisión de retiro del baúl está en revisión en ese repositorio. La pérdida de Zen al morir se puede probar en la biblioteca y su conexión con el servidor está pendiente.
 
 [Guía de MUna](docs/README.md) · [Especificación](docs/specs/muna.md) · [Plan](docs/specs/planes/2026-12-18-muna.md) · [Evidencia](docs/specs/evidencia/muna.md) · [Glosario](GLOSSARY.md)
 
@@ -15,6 +15,7 @@ Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example l
 | Filtro de traslado | [move](examples/move.luau) | `CommandRegistry::prepare_with_move`, `resolve` y `CommandRequest::execute_move` | `move_command_declarations` |
 | Precio de `/post` | [post_price](examples/post_price.luau) | `Module::validate_post_price` y `Module::post_price` | `post_price_declarations` |
 | Comisión de retiro del baúl | [vault_fee](examples/vault_fee.luau) | `Module::validate_vault_withdrawal_fee` y `Module::vault_withdrawal_fee` | `vault_fee_declarations` |
+| Pérdida de Zen al morir | [death_zen_loss](examples/death_zen_loss.luau) | `Module::validate_death_zen_loss` y `Module::death_zen_loss` | `death_zen_loss_declarations` |
 | Chat | [chat](examples/chat.luau) | `Module::prepare_chat` y `PreparedChat::present` | `chat_declarations` |
 | Reset | [redistribución](examples/reset.luau) o [acumulación](examples/cumulative.luau) | `Module::reset` | `reset_declarations` |
 | Premios | [grupo](examples/reward-ancient.luau), [ajustes](examples/reward-excellent.luau) o [pieza fija](examples/reward-fixed.luau) | `Module::on_win` | `reward_declarations` |
@@ -66,6 +67,30 @@ end)
 ```
 
 `Module::validate_vault_withdrawal_fee` comprueba el registro con los límites del anfitrión. Una falla de evaluación no produce una cotización. El servidor conserva la autorización, la verificación del PIN, la selección de saldo y la transacción. Para el editor, obtené las declaraciones con `cargo run --locked --example declarations -- vault-fee`.
+
+### Pérdida de Zen al morir
+
+`MUna.on_death_zen_loss` registra una sola fórmula para la muerte de un personaje a manos de un monstruo. La integración con `mu-server` está pendiente.
+
+```luau
+MUna.on_death_zen_loss(function(death)
+    return death.default_loss_zen
+end)
+```
+
+La fórmula recibe estos campos de solo lectura.
+
+| Campo | Valor |
+| --- | --- |
+| `death.level` | Nivel del personaje al morir, de 0 a 65.535. |
+| `death.reputation` | Valor de reputación que entrega el servidor, de 0 a 255. MUna no lo interpreta. |
+| `death.map_number` | Número del mapa donde murió, de 0 a 65.535. |
+| `death.carried_zen` | Zen de la mochila, de 0 a 4.294.967.295. |
+| `death.default_loss_zen` | Pérdida que calculó el servidor con su configuración. No debe superar `carried_zen`. |
+
+Devuelve exactamente un entero entre 0 y `carried_zen`. Cero significa que no se pierde Zen. La regla no puede leer el baúl ni modificar saldos.
+
+`Module::validate_death_zen_loss` comprueba el registro. La fórmula se ejecuta con `Module::death_zen_loss`, por eso conviene probarla con datos representativos antes de publicarla. Ante un error no hay resultado. El servidor decide qué hacer, confirma el descuento y conserva la revisión anterior si rechaza una candidata. Para el editor, obtené las declaraciones con `cargo run --locked --example declarations -- death-zen-loss`.
 
 ### Precio de /post
 
