@@ -96,6 +96,23 @@ pub(crate) fn seal_with_optional(
     Ok(())
 }
 
+/// Seal a dense list lent to a rule. Iteration reads past the last element, so
+/// numeric keys stay absent while a misspelled member fails the evaluation.
+pub(crate) fn seal_list(lua: &Lua, list: &Table, name: &'static str) -> Result<()> {
+    let meta = lua.create_table()?;
+    meta.set(
+        "__index",
+        lua.create_function(move |_, (_, key): (Table, Value)| match key {
+            Value::Integer(_) | Value::Number(_) => Ok(Value::Nil),
+            _ => Err(Error::runtime(format!("unknown {name} member"))),
+        })?,
+    )?;
+    meta.set_readonly(true);
+    list.set_metatable(Some(meta))?;
+    list.set_readonly(true);
+    Ok(())
+}
+
 pub(crate) fn insert(table: &Table, key: &str, value: impl mlua::IntoLua) -> Result<()> {
     if key.is_empty() || key.contains('\0') || !matches!(table.raw_get::<Value>(key)?, Value::Nil) {
         return Err(Error::runtime(format!(

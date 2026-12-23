@@ -5,7 +5,7 @@ use mlua::{Error, Lua, MultiValue, Result, Table, Value};
 use crate::{
     DeathZenLoss, Limits, ListenerError, Module,
     death_zen_loss::{EVENT, amount_within, death_view},
-    values::{number, plain, seal},
+    values::{number, plain, seal, seal_list},
 };
 
 /// One vault of the character's account. Position zero is the main one.
@@ -94,18 +94,7 @@ fn vault_list(lua: &Lua, vaults: &Vaults, limits: Limits) -> Result<Table> {
         seal(lua, &view, "vault")?;
         list.push(view)?;
     }
-    // Iteration reads past the last element. A misspelled field must fail the whole proposal.
-    let meta = lua.create_table()?;
-    meta.set(
-        "__index",
-        lua.create_function(|_, (_, key): (Table, Value)| match key {
-            Value::Integer(_) | Value::Number(_) => Ok(Value::Nil),
-            _ => Err(Error::runtime("unknown death.vaults member")),
-        })?,
-    )?;
-    meta.set_readonly(true);
-    list.set_metatable(Some(meta))?;
-    list.set_readonly(true);
+    seal_list(lua, &list, "death.vaults")?;
     Ok(list)
 }
 
