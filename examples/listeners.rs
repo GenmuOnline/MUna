@@ -2,7 +2,7 @@
 use muna::{
     Character, CommandConfig, CommandDecision, CommandRegistry, ExperienceContributor,
     ExperienceDivision, ExperienceMember, ExperienceRecipient, Limits, Module, MonsterExperience,
-    Player, PostPriceContext, Stats, VaultWithdrawalFee, VaultWithdrawalKind,
+    Player, PostPriceContext, StatLevelUp, Stats, VaultWithdrawalFee, VaultWithdrawalKind,
 };
 use std::time::{Duration, Instant};
 
@@ -108,7 +108,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Vault withdrawal (Zen): {zen_fee} Zen");
     assert_eq!(character.zen, 8_000_000);
 
-    monster_experience(classes)
+    monster_experience(classes)?;
+    stat_points(classes)
 }
 
 fn monster_experience(classes: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
@@ -147,5 +148,30 @@ fn monster_experience(classes: &[&str]) -> Result<(), Box<dyn std::error::Error>
     let proposal = rule.monster_experience(&kill, classes, |_| 0, limits()?)?;
     assert_eq!(proposal.shares[0].base_experience, 24);
     println!("Monster experience: {proposal:?}");
+    Ok(())
+}
+
+fn stat_points(classes: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    let limits = || -> Result<Limits, std::num::TryFromIntError> {
+        Ok(Limits {
+            memory_bytes: (4 << 20).try_into()?,
+            deadline: Instant::now() + Duration::from_secs(2),
+        })
+    };
+    let rule = Module::compile(
+        "stat_points.luau",
+        include_str!("stat_points.luau"),
+        limits()?.deadline,
+    )?;
+    rule.validate_stat_points(limits()?)?;
+    // A Dark Lord who reaches level 221 with seven points in the host's table.
+    let level_up = StatLevelUp {
+        class: "dark_lord",
+        level: 221.try_into()?,
+        default_points: 7,
+    };
+    let points = rule.stat_points(&level_up, classes, 100, limits()?)?;
+    assert_eq!(points, 8);
+    println!("Stat points at level 221: {points}");
     Ok(())
 }

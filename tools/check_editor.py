@@ -22,6 +22,7 @@ PROFILES = {
         "examples/monster_experience.luau",
         "examples/monster_experience_classes.luau",
     ),
+    "stat-points": ("examples/stat_points.luau",),
     "chat": ("examples/chat.luau",),
     "rewards": (
         "examples/reward-ancient.luau",

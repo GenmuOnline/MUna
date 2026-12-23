@@ -1,0 +1,119 @@
+//! The attribute points a character gains on reaching a level.
+
+use std::{cell::Cell, num::NonZeroU16};
+
+use mlua::{AnyUserData, Error, Function, Lua, MultiValue, Result, Table, Value};
+
+use crate::{
+    Limits, ListenerError, Module,
+    module::in_phase,
+    values::{number, seal},
+};
+
+const EVENT: &str = "on_stat_points";
+
+/// Read-only facts of one level reached. The host decides when it applies the points.
+#[derive(Clone, Copy, Debug)]
+pub struct StatLevelUp<'data> {
+    /// Key of the character's class in the generation's catalog.
+    pub class: &'data str,
+    /// The level just reached.
+    pub level: NonZeroU16,
+    /// Points from the host's own table, with its bonuses.
+    pub default_points: u16,
+}
+
+/// Editor declarations for a stat points module of a generation with these class keys.
+pub fn stat_points_declarations(classes: &[&str]) -> String {
+    let mut profile = include_str!("stat_points.d.luau").to_owned();
+    crate::starter::catalog(&mut profile, "Classes", classes, "CharacterClass");
+    profile.push_str(
+        "\ndeclare MUna: {\n    read on_stat_points: (callback: (level_up: StatLevelUp, classes: Classes) -> number) -> (),\n}\n",
+    );
+    profile
+}
+
+impl Module {
+    /// Validate the listener registration before the host publishes the module.
+    pub fn validate_stat_points(&self, limits: Limits) -> std::result::Result<(), ListenerError> {
+        let phase = Cell::new("load");
+        self.evaluate_profile(EVENT, limits, |lua| self.load_stat_points(lua).map(drop))
+            .map_err(|error| in_phase(&phase, error))
+    }
+
+    /// Decide the points of one level reached, from zero to `max_points`, in a fresh VM.
+    ///
+    /// `classes` are the class keys of the generation. The rule receives them as
+    /// its second argument, and the lent class must be one of them.
+    ///
+    /// A failed evaluation supplies no points. Its message starts with the phase
+    /// which failed: `load`, `validation` of the host's facts, `call` or `decode`.
+    pub fn stat_points(
+        &self,
+        level_up: &StatLevelUp<'_>,
+        classes: &[&str],
+        max_points: u16,
+        limits: Limits,
+    ) -> std::result::Result<u16, ListenerError> {
+        let phase = Cell::new("load");
+        self.evaluate(EVENT, classes, limits, |lua, _, classes| {
+            phase.set("validation");
+            let class: AnyUserData = classes
+                .get(level_up.class)
+                .map_err(|error| Error::runtime(format!("class of the level up: {error}")))?;
+            phase.set("load");
+            let listener = self.load_stat_points(lua)?;
+            phase.set("call");
+            let view = level_up_view(lua, level_up, class)?;
+            limits.check()?;
+            let returned = listener.call((view, classes))?;
+            phase.set("decode");
+            points(returned, max_points).map_err(|error| {
+                if let Some(line) = listener.info().line_defined {
+                    Error::runtime(format!("{}:{line}: {error}", self.name))
+                } else {
+                    error
+                }
+            })
+        })
+        .map_err(|error| in_phase(&phase, error))
+    }
+
+    fn load_stat_points(&self, lua: &Lua) -> Result<Function> {
+        let mut listener = None;
+        self.load_profile(lua, EVENT, None, |mut args| {
+            let [Value::Function(function)] = args.make_contiguous() else {
+                return Err(Error::runtime("on_stat_points expects one function"));
+            };
+            if listener.is_some() {
+                return Err(Error::runtime("duplicate on_stat_points"));
+            }
+            listener = Some(function.clone());
+            Ok(())
+        })?;
+        listener.ok_or_else(|| Error::runtime("missing on_stat_points"))
+    }
+}
+
+fn level_up_view(lua: &Lua, level_up: &StatLevelUp<'_>, class: AnyUserData) -> Result<Table> {
+    let view = lua.create_table()?;
+    view.set("class", class)?;
+    view.set("level", level_up.level.get())?;
+    view.set("default_points", level_up.default_points)?;
+    seal(lua, &view, "level_up")?;
+    Ok(view)
+}
+
+fn points(mut returned: MultiValue, max_points: u16) -> Result<u16> {
+    let [value] = returned.make_contiguous() else {
+        return Err(Error::runtime("on_stat_points must return one number"));
+    };
+    number(value, "stat points")
+        .ok()
+        .filter(|&points| points <= max_points)
+        .ok_or_else(|| {
+            Error::runtime(format!(
+                "stat points must be a whole number from 0 to {max_points}"
+            ))
+        })
+}
