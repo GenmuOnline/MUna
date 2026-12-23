@@ -14,7 +14,7 @@ fn main() -> ExitCode {
         Some("vault-fee") => muna::vault_fee_declarations().to_owned(),
         Some("death-zen-loss") => muna::death_zen_loss_declarations().to_owned(),
         Some("death-zen-vaults") => muna::death_zen_vault_declarations().to_owned(),
-        Some("monster-experience") => muna::monster_experience_declarations().to_owned(),
+        Some("monster-experience") => muna::monster_experience_declarations(classes),
         Some("chat") => {
             let profile =
                 muna::ChatProfile::new(&[(muna::ChatChannel::Whisper, &["Default", "Cyan"])])

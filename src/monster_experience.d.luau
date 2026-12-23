@@ -1,13 +1,14 @@
+export type CharacterClass = { read key: string }
 export type ExperienceContributor = {
     read recipient: number,
     read level: number,
-    read class_key: string,
+    read class: CharacterClass,
     read damage: number,
 }
 export type ExperienceMember = {
     read recipient: number,
     read level: number,
-    read class_key: string,
+    read class: CharacterClass,
 }
 export type MonsterExperience = {
     read mode: "individual" | "party",
@@ -26,7 +27,4 @@ export type ExperienceShare = {
 export type MonsterExperienceProposal = {
     shares: { ExperienceShare },
     party_total: number?,
-}
-declare MUna: {
-    read on_monster_experience: (callback: (kill: MonsterExperience) -> MonsterExperienceProposal) -> (),
 }

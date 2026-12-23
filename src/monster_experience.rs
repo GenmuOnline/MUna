@@ -1,12 +1,12 @@
 //! The base experience one monster kill proposes to its recipients.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     num::{NonZeroU16, NonZeroU32},
 };
 
-use mlua::{Error, FromLua, Function, Lua, MultiValue, Result, Table, Value};
+use mlua::{AnyUserData, Error, FromLua, Function, Lua, MultiValue, Result, Table, Value};
 
 use crate::{
     Limits, ListenerError, Module,
@@ -28,7 +28,8 @@ pub struct ExperienceRecipient(pub NonZeroU16);
 pub struct ExperienceMember<'data> {
     pub recipient: ExperienceRecipient,
     pub level: NonZeroU16,
-    pub class_key: &'data str,
+    /// Key of the character's class in the generation's catalog.
+    pub class: &'data str,
 }
 
 /// A character who damaged the monster.
@@ -73,17 +74,25 @@ pub struct ExperienceShare {
 }
 
 /// A validated proposal with exactly one share per recipient, in the order the
-/// rule listed them.
+/// host lent them, whatever order the rule listed them in: `contributions` for
+/// an individual kill, the party members otherwise.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MonsterExperienceProposal {
     pub shares: Vec<ExperienceShare>,
-    /// Present only for a party kill. The host never rebuilds it from the shares.
+    /// Present only for a party kill, and zero without eligible members. The
+    /// host never rebuilds it from the shares.
     pub party_total: Option<u64>,
 }
 
-/// Editor declarations for a monster experience module.
-pub fn monster_experience_declarations() -> &'static str {
-    include_str!("monster_experience.d.luau")
+/// Editor declarations for a monster experience module of a generation with
+/// these class keys.
+pub fn monster_experience_declarations(classes: &[&str]) -> String {
+    let mut profile = include_str!("monster_experience.d.luau").to_owned();
+    crate::starter::catalog(&mut profile, "Classes", classes, "CharacterClass");
+    profile.push_str(
+        "\ndeclare MUna: {\n    read on_monster_experience: (callback: (kill: MonsterExperience, classes: Classes) -> MonsterExperienceProposal) -> (),\n}\n",
+    );
+    profile
 }
 
 impl Module {
@@ -92,52 +101,56 @@ impl Module {
         &self,
         limits: Limits,
     ) -> std::result::Result<(), ListenerError> {
+        let phase = Cell::new("load");
         self.evaluate_profile(EVENT, limits, |lua| {
             self.load_monster_experience(lua).map(drop)
         })
+        .map_err(|error| in_phase(&phase, error))
     }
 
     /// Propose the base experience of one kill in a fresh VM.
     ///
+    /// `classes` are the class keys of the generation. The rule receives them as
+    /// its second argument, and every lent class must be one of them.
+    ///
     /// `roll` is called only when the rule asks, at most once per contributor or
     /// once for the party, and must return a value from 0 to 32,767. A failed
-    /// evaluation supplies no share.
+    /// evaluation supplies no share. Its message starts with the phase which
+    /// failed: `load`, `validation` of the host's facts, `lend`, `call` or
+    /// `decode`.
     pub fn monster_experience(
         &self,
         kill: &MonsterExperience<'_>,
+        classes: &[&str],
         roll: impl FnMut(ExperienceRoll) -> u16,
         limits: Limits,
     ) -> std::result::Result<MonsterExperienceProposal, ListenerError> {
-        self.evaluate_profile(EVENT, limits, |lua| {
+        let phase = Cell::new("load");
+        self.evaluate(EVENT, classes, limits, |lua, _, classes| {
+            phase.set("validation");
             let lent = Lent::check(kill, limits)?;
+            phase.set("load");
             let listener = self.load_monster_experience(lua)?;
+            phase.set("lend");
+            let view = kill_view(lua, kill, &classes, limits)?;
             let rolls = RefCell::new(Rolls {
                 draw: roll,
                 asked: BTreeSet::new(),
                 limits,
             });
-            lua.scope(|scope| {
-                let view = kill_view(lua, kill, limits)?;
-                method(scope, &view, "roll_for", |args| {
-                    let recipient = lent.requested_contributor(args)?;
-                    borrow(&rolls)?.lend(ExperienceRoll::Contributor(recipient))
-                })?;
-                method(scope, &view, "party_roll", |args| {
-                    lent.check_party_roll(args)?;
-                    borrow(&rolls)?.lend(ExperienceRoll::Party)
-                })?;
-                seal(lua, &view, "kill")?;
-                limits.check()?;
-                let returned = listener.call(view)?;
-                lent.proposal(lua, returned, limits).map_err(|error| {
-                    if let Some(line) = listener.info().line_defined {
-                        Error::runtime(format!("{}:{line}: {error}", self.name))
-                    } else {
-                        error
-                    }
-                })
+            limits.check()?;
+            phase.set("call");
+            let returned = call_listener(lua, &listener, view, classes, &lent, &rolls)?;
+            phase.set("decode");
+            lent.proposal(lua, returned, limits).map_err(|error| {
+                if let Some(line) = listener.info().line_defined {
+                    Error::runtime(format!("{}:{line}: {error}", self.name))
+                } else {
+                    error
+                }
             })
         })
+        .map_err(|error| in_phase(&phase, error))
     }
 
     fn load_monster_experience(&self, lua: &Lua) -> Result<Function> {
@@ -156,23 +169,78 @@ impl Module {
     }
 }
 
+fn in_phase(phase: &Cell<&str>, mut error: ListenerError) -> ListenerError {
+    error.message = format!("{}: {}", phase.get(), error.message);
+    error
+}
+
+/// Invoke the rule with the roll methods, which expire when this returns.
+fn call_listener<F: FnMut(ExperienceRoll) -> u16>(
+    lua: &Lua,
+    listener: &Function,
+    view: Table,
+    classes: Table,
+    lent: &Lent,
+    rolls: &RefCell<Rolls<F>>,
+) -> Result<MultiValue> {
+    lua.scope(|scope| {
+        method(scope, &view, "roll_for", |args| {
+            let recipient = lent.requested_contributor(args)?;
+            borrow(rolls)?.lend(ExperienceRoll::Contributor(recipient))
+        })?;
+        method(scope, &view, "party_roll", |args| {
+            lent.check_party_roll(args)?;
+            borrow(rolls)?.lend(ExperienceRoll::Party)
+        })?;
+        seal(lua, &view, "kill")?;
+        listener.call((view, classes))
+    })
+}
+
+/// The ordinals of one list, in the order the host lent them.
+struct Recipients {
+    order: Vec<ExperienceRecipient>,
+    set: BTreeSet<ExperienceRecipient>,
+}
+
+impl Recipients {
+    fn unique(
+        lent: impl Iterator<Item = ExperienceRecipient>,
+        kind: &str,
+        limits: Limits,
+    ) -> Result<Self> {
+        let mut recipients = Self {
+            order: Vec::new(),
+            set: BTreeSet::new(),
+        };
+        for recipient in lent {
+            limits.check()?;
+            if !recipients.set.insert(recipient) {
+                return Err(Error::runtime(format!("duplicate {kind} {}", recipient.0)));
+            }
+            recipients.order.push(recipient);
+        }
+        Ok(recipients)
+    }
+}
+
 /// The ordinals of one call, against which requests and results are checked.
 struct Lent {
-    contributors: BTreeSet<ExperienceRecipient>,
+    contributors: Recipients,
     /// Eligible members of a party kill, or `None` for an individual one.
-    party: Option<BTreeSet<ExperienceRecipient>>,
+    party: Option<Recipients>,
 }
 
 impl Lent {
     fn check(kill: &MonsterExperience<'_>, limits: Limits) -> Result<Self> {
-        let contributors = unique(
+        let contributors = Recipients::unique(
             kill.contributions.iter().map(|c| c.member.recipient),
             "contributor",
             limits,
         )?;
         let party = match kill.division {
             ExperienceDivision::Individual => None,
-            ExperienceDivision::Party(members) => Some(unique(
+            ExperienceDivision::Party(members) => Some(Recipients::unique(
                 members.iter().map(|m| m.recipient),
                 "party member",
                 limits,
@@ -192,7 +260,7 @@ impl Lent {
             return Err(Error::runtime("roll_for works only in individual mode"));
         }
         let recipient = ordinal(value)?;
-        if !self.contributors.contains(&recipient) {
+        if !self.contributors.set.contains(&recipient) {
             return Err(Error::runtime(format!(
                 "recipient {} is not a contributor",
                 recipient.0
@@ -207,7 +275,7 @@ impl Lent {
         }
         match &self.party {
             None => Err(Error::runtime("party_roll works only in party mode")),
-            Some(members) if members.is_empty() => {
+            Some(members) if members.order.is_empty() => {
                 Err(Error::runtime("party_roll has no eligible party members"))
             }
             Some(_) => Ok(()),
@@ -230,7 +298,15 @@ impl Lent {
         let shares = self.shares(lua, &proposal.raw_get("shares")?, limits)?;
         let total: Value = proposal.raw_get("party_total")?;
         let party_total = match (&self.party, total) {
-            (Some(_), total) => Some(amount(lua, &total, "party_total")?),
+            (Some(members), total) => {
+                let total = amount(lua, &total, "party_total")?;
+                if members.order.is_empty() && total != 0 {
+                    return Err(Error::runtime(
+                        "party_total must be zero without eligible party members",
+                    ));
+                }
+                Some(total)
+            }
             (None, Value::Nil) => None,
             (None, _) => return Err(Error::runtime("party_total only in party mode")),
         };
@@ -241,62 +317,66 @@ impl Lent {
     }
 
     /// Require exactly one record for each recipient. The first key past their
-    /// number stops the walk, so host work stays bounded by what was lent.
+    /// number stops the walk, so no more records than that are kept. Luau still
+    /// scans the empty slots of the table, which the VM's memory budget bounds.
     fn shares(&self, lua: &Lua, value: &Value, limits: Limits) -> Result<Vec<ExperienceShare>> {
         let recipients = self.party.as_ref().unwrap_or(&self.contributors);
+        let count = recipients.order.len();
         let not_dense = || {
             Error::runtime(format!(
-                "shares must be a dense list of at most {} records",
-                recipients.len()
+                "shares must be a dense list of at most {count} records"
             ))
         };
         let mut records = BTreeMap::new();
         plain(value, "shares")?.for_each::<Value, Value>(|key, record| {
             limits.check()?;
             let index: usize = number(&key, "share index").map_err(|_| not_dense())?;
-            if !(1..=recipients.len()).contains(&index) {
+            if !(1..=count).contains(&index) {
                 return Err(not_dense());
             }
             records.insert(index, record);
             Ok(())
         })?;
+        limits.check()?;
         if records.keys().copied().ne(1..=records.len()) {
             return Err(not_dense());
         }
 
-        let mut pending = recipients.clone();
-        let mut shares = Vec::with_capacity(records.len());
+        let mut amounts = BTreeMap::new();
         for record in records.values() {
             limits.check()?;
             let record = plain(record, "share")?;
             only_members(record, "share", ["recipient", "base_experience"], limits)?;
             let recipient = ordinal(&record.raw_get("recipient")?)?;
             let id = recipient.0;
-            if !recipients.contains(&recipient) {
+            if !recipients.set.contains(&recipient) {
                 return Err(Error::runtime(format!("unknown recipient {id}")));
-            }
-            if !pending.remove(&recipient) {
-                return Err(Error::runtime(format!(
-                    "duplicate share for recipient {id}"
-                )));
             }
             let base_experience = amount(
                 lua,
                 &record.raw_get("base_experience")?,
                 &format!("base_experience for recipient {id}"),
             )?;
-            shares.push(ExperienceShare {
-                recipient,
-                base_experience,
-            });
+            if amounts.insert(recipient, base_experience).is_some() {
+                return Err(Error::runtime(format!(
+                    "duplicate share for recipient {id}"
+                )));
+            }
         }
-        if let Some(missing) = pending.first() {
-            return Err(Error::runtime(format!(
-                "missing share for recipient {}",
-                missing.0
-            )));
-        }
-        Ok(shares)
+        recipients
+            .order
+            .iter()
+            .map(|&recipient| {
+                limits.check()?;
+                let base_experience = *amounts.get(&recipient).ok_or_else(|| {
+                    Error::runtime(format!("missing share for recipient {}", recipient.0))
+                })?;
+                Ok(ExperienceShare {
+                    recipient,
+                    base_experience,
+                })
+            })
+            .collect()
     }
 }
 
@@ -308,16 +388,24 @@ struct Rolls<F> {
 
 impl<F: FnMut(ExperienceRoll) -> u16> Rolls<F> {
     fn lend(&mut self, request: ExperienceRoll) -> Result<u16> {
+        self.limits.check()?;
         if !self.asked.insert(request) {
-            return Err(Error::runtime("this roll was already requested"));
+            return Err(Error::runtime(match request {
+                ExperienceRoll::Contributor(recipient) => format!(
+                    "the roll for recipient {} was already requested",
+                    recipient.0
+                ),
+                ExperienceRoll::Party => "the party roll was already requested".to_owned(),
+            }));
         }
         let value = (self.draw)(request);
-        self.limits.check()?;
+        // An invalid draw is named even when it also arrived late.
         if value > MAX_ROLL {
             return Err(Error::runtime(format!(
                 "host roll must be between 0 and {MAX_ROLL}"
             )));
         }
+        self.limits.check()?;
         Ok(value)
     }
 }
@@ -327,26 +415,16 @@ fn borrow<T>(cell: &RefCell<T>) -> Result<std::cell::RefMut<'_, T>> {
         .map_err(|_| Error::RecursiveMutCallback)
 }
 
-fn unique(
-    lent: impl Iterator<Item = ExperienceRecipient>,
-    kind: &str,
+fn kill_view(
+    lua: &Lua,
+    kill: &MonsterExperience<'_>,
+    classes: &Table,
     limits: Limits,
-) -> Result<BTreeSet<ExperienceRecipient>> {
-    let mut seen = BTreeSet::new();
-    for recipient in lent {
-        limits.check()?;
-        if !seen.insert(recipient) {
-            return Err(Error::runtime(format!("duplicate {kind} {}", recipient.0)));
-        }
-    }
-    Ok(seen)
-}
-
-fn kill_view(lua: &Lua, kill: &MonsterExperience<'_>, limits: Limits) -> Result<Table> {
+) -> Result<Table> {
     let contributions = lua.create_table()?;
     for contribution in kill.contributions {
         limits.check()?;
-        let view = member_view(lua, contribution.member)?;
+        let view = member_view(lua, contribution.member, classes)?;
         view.set("damage", contribution.damage.get())?;
         seal(lua, &view, "contribution")?;
         contributions.push(view)?;
@@ -360,7 +438,7 @@ fn kill_view(lua: &Lua, kill: &MonsterExperience<'_>, limits: Limits) -> Result<
     let party = lua.create_table()?;
     for &member in members {
         limits.check()?;
-        let view = member_view(lua, member)?;
+        let view = member_view(lua, member, classes)?;
         seal(lua, &view, "member")?;
         party.push(view)?;
     }
@@ -377,24 +455,34 @@ fn kill_view(lua: &Lua, kill: &MonsterExperience<'_>, limits: Limits) -> Result<
 }
 
 /// Left unsealed so a contribution can add its damage.
-fn member_view(lua: &Lua, member: ExperienceMember<'_>) -> Result<Table> {
+fn member_view(lua: &Lua, member: ExperienceMember<'_>, classes: &Table) -> Result<Table> {
+    let class: AnyUserData = classes.get(member.class).map_err(|error| {
+        Error::runtime(format!(
+            "class of recipient {}: {error}",
+            member.recipient.0
+        ))
+    })?;
     let view = lua.create_table()?;
     view.set("recipient", member.recipient.0.get())?;
     view.set("level", member.level.get())?;
-    view.set("class_key", member.class_key)?;
+    view.set("class", class)?;
     Ok(view)
 }
 
 fn only_members(table: &Table, name: &str, known: [&str; 2], limits: Limits) -> Result<()> {
     table.for_each::<Value, Value>(|key, _| {
         limits.check()?;
-        if let Value::String(key) = &key
-            && known.iter().any(|member| key == member)
-        {
-            return Ok(());
-        }
-        Err(Error::runtime(format!("unknown {name} member")))
-    })
+        let written = match &key {
+            Value::String(key) if known.iter().any(|member| key == member) => return Ok(()),
+            Value::String(key) => format!(" {:?}", key.to_string_lossy()),
+            _ => String::new(),
+        };
+        let [first, second] = known;
+        Err(Error::runtime(format!(
+            "unknown {name} member{written}; expected {first} or {second}"
+        )))
+    })?;
+    limits.check()
 }
 
 fn ordinal(value: &Value) -> Result<ExperienceRecipient> {
@@ -414,4 +502,82 @@ fn amount(lua: &Lua, value: &Value, name: &str) -> Result<u64> {
         _ => None,
     };
     exact.ok_or_else(|| Error::runtime(format!("{name} must be a whole number from 0 below 2^64")))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    #[test]
+    fn roll_methods_expire_when_the_rule_returns_or_fails() -> Result<()> {
+        let lua = Lua::new();
+        let limits = Limits {
+            memory_bytes: std::num::NonZeroUsize::MAX,
+            deadline: Instant::now() + Duration::from_secs(5),
+        };
+        let one = ExperienceRecipient(NonZeroU16::MIN);
+        let member = ExperienceMember {
+            recipient: one,
+            level: NonZeroU16::MIN,
+            class: "dark_knight",
+        };
+        let contributions = [ExperienceContributor {
+            member,
+            damage: NonZeroU32::MIN,
+        }];
+        for (division, method, request) in [
+            (ExperienceDivision::Individual, "roll_for", "kill, 1"),
+            (
+                ExperienceDivision::Party(std::slice::from_ref(&member)),
+                "party_roll",
+                "kill",
+            ),
+        ] {
+            for (outcome, succeeds) in [("return", true), ("error('failed rule')", false)] {
+                let kill = MonsterExperience {
+                    monster_level: 1,
+                    monster_max_life: NonZeroU32::MIN,
+                    finisher_level: NonZeroU16::MIN,
+                    contributions: &contributions,
+                    division,
+                };
+                let listener: Function = lua
+                    .load(format!(
+                        "return function(kill) \
+                             saved_kill, saved_method = kill, kill.{method} {outcome} end"
+                    ))
+                    .eval()?;
+                let mut draws = 0;
+                let rolls = RefCell::new(Rolls {
+                    draw: |_| {
+                        draws += 1;
+                        0
+                    },
+                    asked: BTreeSet::new(),
+                    limits,
+                });
+                let lent = Lent::check(&kill, limits)?;
+                lua.scope(|scope| {
+                    let classes = crate::catalog::classes(&lua, scope, &["dark_knight"])?;
+                    let view = kill_view(&lua, &kill, &classes, limits)?;
+                    let returned = call_listener(&lua, &listener, view, classes, &lent, &rolls);
+                    assert_eq!(returned.is_ok(), succeeds, "{method}");
+                    let request = request.replace("kill", "saved_kill");
+                    let error = lua
+                        .load(format!("return saved_method({request})"))
+                        .eval::<Value>()
+                        .unwrap_err()
+                        .to_string();
+                    assert!(error.contains("destructed"), "{method}: {error}");
+                    Ok(())
+                })?;
+                assert!(rolls.borrow().asked.is_empty(), "{method}");
+                drop(rolls);
+                assert_eq!(draws, 0, "{method}");
+            }
+        }
+        Ok(())
+    }
 }

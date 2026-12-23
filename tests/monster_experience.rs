@@ -9,6 +9,8 @@ use muna::{
     MonsterExperienceProposal, monster_experience_declarations,
 };
 
+const CLASSES: &[&str] = &["dark_knight", "fairy_elf"];
+
 fn limits() -> Limits {
     Limits {
         memory_bytes: NonZeroUsize::new(4 * 1024 * 1024).unwrap(),
@@ -20,11 +22,11 @@ fn recipient(ordinal: u16) -> ExperienceRecipient {
     ExperienceRecipient(NonZeroU16::new(ordinal).unwrap())
 }
 
-fn member(ordinal: u16, level: u16, class_key: &str) -> ExperienceMember<'_> {
+fn member(ordinal: u16, level: u16, class: &str) -> ExperienceMember<'_> {
     ExperienceMember {
         recipient: recipient(ordinal),
         level: NonZeroU16::new(level).unwrap(),
-        class_key,
+        class,
     }
 }
 
@@ -63,7 +65,7 @@ fn module(text: &str) -> Module {
 
 fn formula(body: &str) -> Module {
     module(&format!(
-        "MUna.on_monster_experience(function(kill) {body} end)"
+        "MUna.on_monster_experience(function(kill, classes) {body} end)"
     ))
 }
 
@@ -74,13 +76,13 @@ fn no_rolls(roll: ExperienceRoll) -> u16 {
 fn individual(rule: &Module) -> Result<MonsterExperienceProposal, ListenerError> {
     let contributions = contributions();
     let kill = kill(&contributions, ExperienceDivision::Individual);
-    rule.monster_experience(&kill, |_| 0, limits())
+    rule.monster_experience(&kill, CLASSES, |_| 0, limits())
 }
 
 fn grouped(rule: &Module) -> Result<MonsterExperienceProposal, ListenerError> {
     let (contributions, party) = (contributions(), party());
     let kill = kill(&contributions, ExperienceDivision::Party(&party));
-    rule.monster_experience(&kill, |_| 0, limits())
+    rule.monster_experience(&kill, CLASSES, |_| 0, limits())
 }
 
 fn shares(list: &[(u16, u64)]) -> Vec<ExperienceShare> {
@@ -111,6 +113,7 @@ fn the_operator_example_proposes_the_trial_values_in_both_modes() {
     let alone = rule
         .monster_experience(
             &kill(&contributions, ExperienceDivision::Individual),
+            CLASSES,
             no_rolls,
             limits(),
         )
@@ -118,10 +121,11 @@ fn the_operator_example_proposes_the_trial_values_in_both_modes() {
     assert_eq!(alone.shares, shares(&[(1, 24), (2, 24)]));
     assert_eq!(alone.party_total, None);
 
-    let party = party();
+    let party = [member(2, 10, "dark_knight"), member(3, 10, "fairy_elf")];
     let together = rule
         .monster_experience(
             &kill(&contributions, ExperienceDivision::Party(&party)),
+            CLASSES,
             no_rolls,
             limits(),
         )
@@ -132,6 +136,7 @@ fn the_operator_example_proposes_the_trial_values_in_both_modes() {
     let nobody = rule
         .monster_experience(
             &kill(&contributions, ExperienceDivision::Party(&[])),
+            CLASSES,
             no_rolls,
             limits(),
         )
@@ -150,7 +155,7 @@ fn a_rule_reads_the_facts_of_the_kill_in_host_order() {
          assert(#kill.party_members == 0) \
          local first, second = kill.contributions[1], kill.contributions[2] \
          assert(first.recipient == 1 and first.damage == 70 and first.level == 10) \
-         assert(first.class_key == 'dark_knight') \
+         assert(first.class == classes.dark_knight) \
          assert(second.recipient == 2 and second.damage == 30) \
          return {INDIVIDUAL}"
     ));
@@ -164,7 +169,9 @@ fn a_rule_reads_the_facts_of_the_kill_in_host_order() {
              seen += 1 \
          end \
          assert(seen == 2 and kill.party_members[2].level == 12) \
-         assert(kill.party_members[2].class_key == 'fairy_elf') \
+         local elf = kill.party_members[2].class \
+         assert(elf == classes.fairy_elf and elf ~= classes.dark_knight) \
+         assert(elf.key == 'fairy_elf') \
          return {PARTY}"
     ));
     assert_eq!(grouped(&rule).unwrap().party_total, Some(5));
@@ -193,8 +200,24 @@ fn a_rule_cannot_change_the_kill_or_read_unknown_members() {
             "local x = kill.party_members.size",
             "unknown kill.party_members member",
         ),
-        ("local x = classes.dark_knight", "nil"),
-        ("local x = math.floor(1.5)", "nil"),
+        (
+            "local x = classes.dark_knigth",
+            "did you mean classes.dark_knight?",
+        ),
+        ("classes.dark_knight = nil", "readonly"),
+        (
+            "kill.contributions[1].class = classes.fairy_elf",
+            "readonly",
+        ),
+        (
+            "local x = kill.contributions[1].class.name",
+            "unknown class member",
+        ),
+        (
+            "local x = kill.contributions[1].class_key",
+            "unknown contribution.class_key",
+        ),
+        ("local x = math.floor(1.5)", "attempt to index nil"),
     ] {
         let rule = formula(&format!("{body} return {INDIVIDUAL}"));
         assert_rejected(individual(&rule).unwrap_err(), reason, body);
@@ -221,6 +244,7 @@ fn each_contributor_can_ask_for_one_roll_on_demand() {
     let proposal = rule
         .monster_experience(
             &kill(&contributions, ExperienceDivision::Individual),
+            CLASSES,
             |roll| {
                 asked.push(roll);
                 if asked.len() == 1 { 32_767 } else { 0 }
@@ -250,6 +274,7 @@ fn a_party_asks_for_one_common_roll() {
     let proposal = rule
         .monster_experience(
             &kill(&contributions, ExperienceDivision::Party(&party)),
+            CLASSES,
             |roll| {
                 asked.push(roll);
                 11
@@ -264,13 +289,25 @@ fn a_party_asks_for_one_common_roll() {
 #[test]
 fn invalid_roll_requests_fail_the_evaluation() {
     for (body, reason) in [
-        ("kill:roll_for(1) kill:roll_for(1)", "already requested"),
+        (
+            "kill:roll_for(1) kill:roll_for(1)",
+            "the roll for recipient 1 was already requested",
+        ),
         ("kill:party_roll()", "only in party mode"),
         ("kill:roll_for(3)", "not a contributor"),
-        ("kill:roll_for(0)", "recipient"),
-        ("kill:roll_for(65536)", "recipient"),
-        ("kill:roll_for(1.5)", "recipient"),
-        ("kill:roll_for('1')", "recipient"),
+        ("kill:roll_for(0)", "recipient must be between 1 and 65535"),
+        (
+            "kill:roll_for(65536)",
+            "invalid unsigned integer for recipient",
+        ),
+        (
+            "kill:roll_for(1.5)",
+            "invalid unsigned integer for recipient",
+        ),
+        (
+            "kill:roll_for('1')",
+            "invalid unsigned integer for recipient",
+        ),
         ("kill:roll_for()", "one recipient"),
         ("kill:roll_for(1, 2)", "one recipient"),
         ("kill.roll_for(1)", "invalid receiver for roll_for"),
@@ -283,7 +320,10 @@ fn invalid_roll_requests_fail_the_evaluation() {
         assert_rejected(individual(&rule).unwrap_err(), reason, body);
     }
     for (body, reason) in [
-        ("kill:party_roll() kill:party_roll()", "already requested"),
+        (
+            "kill:party_roll() kill:party_roll()",
+            "the party roll was already requested",
+        ),
         ("kill:roll_for(2)", "only in individual mode"),
         ("kill:party_roll(1)", "no arguments"),
         ("kill.party_roll()", "invalid receiver for party_roll"),
@@ -295,7 +335,7 @@ fn invalid_roll_requests_fail_the_evaluation() {
     let empty = kill(&contributions, ExperienceDivision::Party(&[]));
     assert_rejected(
         formula("kill:party_roll() return { shares = {}, party_total = 0 }")
-            .monster_experience(&empty, no_rolls, limits())
+            .monster_experience(&empty, CLASSES, no_rolls, limits())
             .unwrap_err(),
         "no eligible party members",
         "empty party",
@@ -309,7 +349,7 @@ fn a_host_roll_outside_the_range_is_never_lent() {
     let kill = kill(&contributions, ExperienceDivision::Individual);
     for value in [32_768, u16::MAX] {
         assert_rejected(
-            rule.monster_experience(&kill, |_| value, limits())
+            rule.monster_experience(&kill, CLASSES, |_| value, limits())
                 .unwrap_err(),
             "host roll must be between 0 and 32767",
             "roll",
@@ -318,26 +358,300 @@ fn a_host_roll_outside_the_range_is_never_lent() {
 }
 
 #[test]
-fn a_slow_host_roll_rejects_the_late_proposal() {
-    let rule = formula(&format!("kill:roll_for(1) return {INDIVIDUAL}"));
+fn a_late_roll_is_rejected_and_an_invalid_one_keeps_both_reasons() {
+    let rule = module(&format!(
+        "MUna.on_monster_experience(function(kill)\nkill:roll_for(1)\nreturn {INDIVIDUAL}\nend)"
+    ));
     let contributions = contributions();
     let kill = kill(&contributions, ExperienceDivision::Individual);
-    let short = Limits {
-        deadline: Instant::now() + Duration::from_millis(200),
-        ..limits()
-    };
-    assert_rejected(
+    for (value, invalid) in [(0, false), (32_768, true)] {
+        let short = Limits {
+            deadline: Instant::now() + Duration::from_millis(200),
+            ..limits()
+        };
+        let mut draws = 0;
+        let error = rule
+            .monster_experience(
+                &kill,
+                CLASSES,
+                |_| {
+                    draws += 1;
+                    std::thread::sleep(short.deadline.saturating_duration_since(Instant::now()));
+                    value
+                },
+                short,
+            )
+            .unwrap_err();
+        assert_eq!(draws, 1, "{error}");
+        assert_eq!(
+            error
+                .message
+                .contains("host roll must be between 0 and 32767"),
+            invalid,
+            "{error}"
+        );
+        for fragment in ["call: ", "time limit exceeded", "monster_experience.luau:2"] {
+            assert!(error.message.contains(fragment), "{fragment}: {error}");
+        }
+    }
+}
+
+#[test]
+fn a_rejected_roll_request_never_draws_from_the_host() {
+    let contributions = contributions();
+    let alone = kill(&contributions, ExperienceDivision::Individual);
+    for (body, drawn) in [
+        ("kill:party_roll()", 0),
+        ("kill:roll_for(3)", 0),
+        ("kill.roll_for(1)", 0),
+        ("kill:roll_for(1) kill:roll_for(1)", 1),
+    ] {
+        let rule = formula(&format!("{body} return {INDIVIDUAL}"));
+        let mut draws = 0;
         rule.monster_experience(
-            &kill,
+            &alone,
+            CLASSES,
             |_| {
-                std::thread::sleep(Duration::from_millis(250));
+                draws += 1;
                 0
             },
-            short,
+            limits(),
         )
-        .unwrap_err(),
-        "time limit exceeded",
-        "slow roll",
+        .unwrap_err();
+        assert_eq!(draws, drawn, "{body}");
+    }
+}
+
+#[test]
+fn a_failed_evaluation_discards_the_share_it_had_started() {
+    let failing = formula(
+        "local first = { recipient = 1, base_experience = kill:roll_for(1) } \
+         if kill.monster_level == 7 then error('fallo parcial') end \
+         return { shares = { first, { recipient = 2, base_experience = 3 } } }",
+    );
+    let other = formula(&format!("return {INDIVIDUAL}"));
+    let contributions = contributions();
+    let good = kill(&contributions, ExperienceDivision::Individual);
+    let bad = MonsterExperience {
+        monster_level: 7,
+        ..good
+    };
+    let mut draws = 0;
+    let mut draw = |_| {
+        draws += 1;
+        draws
+    };
+    assert_rejected(
+        failing
+            .monster_experience(&bad, CLASSES, &mut draw, limits())
+            .unwrap_err(),
+        "fallo parcial",
+        "partial",
+    );
+    assert_eq!(
+        individual(&other).unwrap().shares,
+        shares(&[(1, 5), (2, 0)])
+    );
+    let proposal = failing
+        .monster_experience(&good, CLASSES, &mut draw, limits())
+        .unwrap();
+    assert_eq!(proposal.shares, shares(&[(1, 2), (2, 3)]));
+}
+
+#[test]
+fn a_party_rule_sees_the_level_of_the_finisher() {
+    let rule = formula(
+        "return { shares = { { recipient = 2, base_experience = 0 }, \
+                             { recipient = 3, base_experience = 0 } }, \
+                  party_total = kill.finisher_level }",
+    );
+    let (contributions, party) = (contributions(), party());
+    let base = kill(&contributions, ExperienceDivision::Party(&party));
+    for level in [10, 20] {
+        let facts = MonsterExperience {
+            finisher_level: NonZeroU16::new(level).unwrap(),
+            ..base
+        };
+        let proposal = rule
+            .monster_experience(&facts, CLASSES, no_rolls, limits())
+            .unwrap();
+        assert_eq!(proposal.party_total, Some(u64::from(level)));
+    }
+}
+
+#[test]
+fn an_empty_party_cannot_have_a_positive_total() {
+    let contributions = contributions();
+    let empty = kill(&contributions, ExperienceDivision::Party(&[]));
+    for (total, reason) in [
+        (
+            "24",
+            "party_total must be zero without eligible party members",
+        ),
+        ("-1", "party_total must be a whole number"),
+        ("nil", "party_total must be a whole number"),
+    ] {
+        let rule = formula(&format!(
+            "return {{ shares = {{}}, party_total = {total} }}"
+        ));
+        let error = rule
+            .monster_experience(&empty, CLASSES, no_rolls, limits())
+            .unwrap_err();
+        assert_rejected(error, reason, total);
+    }
+}
+
+#[test]
+fn shares_come_back_in_the_lent_order() {
+    let rule = formula(
+        "return { shares = { { recipient = 2, base_experience = 7 }, \
+                             { recipient = 1, base_experience = 9 } } }",
+    );
+    assert_eq!(individual(&rule).unwrap().shares, shares(&[(1, 9), (2, 7)]));
+
+    let rule = formula(
+        "return { shares = { { recipient = 2, base_experience = 7 }, \
+                             { recipient = 3, base_experience = 9 } }, party_total = 16 }",
+    );
+    let contributions = contributions();
+    let lent = [member(3, 10, "fairy_elf"), member(2, 10, "dark_knight")];
+    let proposal = rule
+        .monster_experience(
+            &kill(&contributions, ExperienceDivision::Party(&lent)),
+            CLASSES,
+            no_rolls,
+            limits(),
+        )
+        .unwrap();
+    assert_eq!(proposal.shares, shares(&[(3, 9), (2, 7)]));
+}
+
+#[test]
+fn a_host_class_outside_the_catalog_is_rejected() {
+    let rule = formula("return 0");
+    let strangers = [ExperienceContributor {
+        member: member(4, 1, "dark_wizard"),
+        damage: NonZeroU32::MIN,
+    }];
+    let contributions = contributions();
+    let outsider = [member(5, 1, "dark_lrod")];
+    for (facts, classes, who) in [
+        (
+            kill(&strangers, ExperienceDivision::Individual),
+            CLASSES,
+            "recipient 4",
+        ),
+        (
+            kill(&contributions, ExperienceDivision::Party(&outsider)),
+            CLASSES,
+            "recipient 5",
+        ),
+    ] {
+        let error = rule
+            .monster_experience(&facts, classes, no_rolls, limits())
+            .unwrap_err();
+        assert!(error.message.contains("unknown classes."), "{error}");
+        assert_rejected(error, who, who);
+    }
+}
+
+#[test]
+fn an_error_names_the_phase_it_happened_in() {
+    let contributions = contributions();
+    let alone = kill(&contributions, ExperienceDivision::Individual);
+    let twice = [contributor(1, 1), contributor(1, 2)];
+    let unknown = [ExperienceContributor {
+        member: member(1, 1, "dark_wizard"),
+        damage: NonZeroU32::MIN,
+    }];
+    for (text, facts, phase) in [
+        ("error('falló')", alone, "load: "),
+        (
+            "MUna.on_monster_experience(function() error('falló') end)",
+            alone,
+            "call: ",
+        ),
+        (
+            "MUna.on_monster_experience(function() return 1 end)",
+            alone,
+            "decode: ",
+        ),
+        (
+            "MUna.on_monster_experience(function() end)",
+            kill(&twice, ExperienceDivision::Individual),
+            "validation: ",
+        ),
+        (
+            "MUna.on_monster_experience(function() end)",
+            kill(&unknown, ExperienceDivision::Individual),
+            "lend: ",
+        ),
+    ] {
+        let error = module(text)
+            .monster_experience(&facts, CLASSES, no_rolls, limits())
+            .unwrap_err();
+        assert!(error.message.starts_with(phase), "{phase}: {error}");
+    }
+    let rejected = module("error('falló')")
+        .validate_monster_experience(limits())
+        .unwrap_err();
+    assert!(rejected.message.starts_with("load: "), "{rejected}");
+
+    let short = Limits {
+        deadline: Instant::now() + Duration::from_millis(100),
+        ..limits()
+    };
+    let late = formula("while true do end")
+        .monster_experience(&alone, CLASSES, no_rolls, short)
+        .unwrap_err();
+    assert!(late.message.starts_with("call: "), "{late}");
+    assert!(late.message.contains("time limit exceeded"), "{late}");
+}
+
+#[test]
+fn a_long_returned_list_under_memory_pressure_fails_without_a_panic() {
+    // A panic inside mlua when its auxiliary stack cannot grow is suspected but
+    // has not been reproduced. This covers budgets around the smallest one which
+    // reaches the records. Collection timing makes that boundary uneven.
+    let lent: Vec<_> = (1..=256).map(|ordinal| contributor(ordinal, 1)).collect();
+    let facts = kill(&lent, ExperienceDivision::Individual);
+    for length in [2_u16, 63, 64, 65, 256] {
+        let rule = formula(&format!(
+            "local all = {{}} for i = 1, {length} do all[i] = {{}} end \
+             all[1] = kill.contributions[1] return {{ shares = all }}"
+        ));
+        let run = |bytes: usize| {
+            let budget = Limits {
+                memory_bytes: NonZeroUsize::new(bytes).unwrap(),
+                ..limits()
+            };
+            rule.monster_experience(&facts, CLASSES, no_rolls, budget)
+                .unwrap_err()
+                .message
+        };
+        let (mut low, mut high) = (1, 4 * 1024 * 1024);
+        while high - low > 256 {
+            let middle = low + (high - low) / 2;
+            if run(middle).contains("plain share") {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        for bytes in (high - 8 * 1024..=high + 256).step_by(256) {
+            let message = run(bytes).to_lowercase();
+            assert!(
+                ["plain share", "memory", "stack"]
+                    .iter()
+                    .any(|reason| message.contains(reason)),
+                "{length} {bytes}: {message}"
+            );
+        }
+    }
+    let clean = formula(&format!("return {INDIVIDUAL}"));
+    assert_eq!(
+        individual(&clean).unwrap().shares,
+        shares(&[(1, 5), (2, 0)])
     );
 }
 
@@ -347,6 +661,7 @@ fn a_share_and_the_party_total_accept_exact_unsigned_integers() {
         ("0", 0),
         ("-0.0", 0),
         ("2^53", 1 << 53),
+        ("2^53 + 1", 1 << 53),
         ("2^62", 1 << 62),
         ("2^63", 1 << 63),
         ("2^64 - 2048", u64::MAX - 2047),
@@ -376,7 +691,23 @@ fn a_share_and_the_party_total_accept_exact_unsigned_integers() {
 #[test]
 fn one_invalid_amount_rejects_the_whole_proposal() {
     for text in [
-        "-1", "0.5", "'3'", "0/0", "1/0", "-1/0", "2^64", "2^65", "true", "{}", "nil",
+        "-1",
+        "0.5",
+        "1e-300",
+        "-1e-300",
+        "2^-1074",
+        "1 + 2^-52",
+        "2^51 + 0.5",
+        "0.1 + 0.2 - 0.3",
+        "'3'",
+        "0/0",
+        "1/0",
+        "-1/0",
+        "2^64",
+        "2^65",
+        "true",
+        "{}",
+        "nil",
     ] {
         let share = formula(&format!(
             "return {{ shares = {{ {{ recipient = 1, base_experience = 1 }}, \
@@ -405,7 +736,10 @@ fn a_malformed_proposal_is_rejected() {
         ("{}", "plain shares table"),
         ("{ shares = 1 }", "plain shares table"),
         ("{ shares = kill.contributions }", "plain shares table"),
-        ("{ shares = {}, extra = 1 }", "unknown proposal member"),
+        (
+            "{ shares = {}, party_totl = 1 }",
+            "unknown proposal member \"party_totl\"; expected shares or party_total",
+        ),
         ("{ shares = {}, [1] = 1 }", "unknown proposal member"),
         ("{ shares = {} }", "missing share for recipient 1"),
         (
@@ -458,7 +792,7 @@ fn a_malformed_proposal_is_rejected() {
                 "{{ shares = {{ {one}, \
                  {{ recipient = 2, base_experience = 1, bonus = 1 }} }} }}"
             ),
-            "unknown share member",
+            "unknown share member \"bonus\"; expected recipient or base_experience",
         ),
         (
             &format!("{{ shares = {{ {one}, {two} }}, party_total = 2 }}"),
@@ -480,17 +814,6 @@ fn a_malformed_proposal_is_rejected() {
         let rule = formula(&format!("return {returned}"));
         assert_rejected(grouped(&rule).unwrap_err(), reason, returned);
     }
-}
-
-#[test]
-fn a_returned_metatable_cannot_supply_members() {
-    // The profile has no setmetatable. Borrowed views are the only tables with one.
-    let rule = formula("return { shares = { kill.contributions[1] } }");
-    assert_rejected(
-        individual(&rule).unwrap_err(),
-        "plain share table",
-        "borrowed view",
-    );
 }
 
 #[test]
@@ -530,7 +853,7 @@ fn inconsistent_host_facts_are_rejected() {
         ),
     ] {
         assert_rejected(
-            rule.monster_experience(&facts, no_rolls, limits())
+            rule.monster_experience(&facts, CLASSES, no_rolls, limits())
                 .unwrap_err(),
             reason,
             reason,
@@ -555,7 +878,10 @@ fn invalid_registration_is_rejected_before_and_during_evaluation() {
             "MUna.on_monster_experience(function() end) return 1",
             "must not return values",
         ),
-        ("MUna.on_death_zen_loss(function() end)", "nil"),
+        (
+            "MUna.on_death_zen_loss(function() end)",
+            "attempt to call a nil value",
+        ),
     ] {
         let rule = module(text);
         let rejected = rule.validate_monster_experience(limits()).unwrap_err();
@@ -586,7 +912,7 @@ fn budgets_apply_to_loading_and_to_the_call() {
         "validate",
     );
     assert_rejected(
-        rule.monster_experience(&facts, no_rolls, expired)
+        rule.monster_experience(&facts, CLASSES, no_rolls, expired)
             .unwrap_err(),
         "time limit exceeded",
         "evaluate",
@@ -601,7 +927,7 @@ fn budgets_apply_to_loading_and_to_the_call() {
         };
         assert_rejected(
             module(text)
-                .monster_experience(&facts, no_rolls, short)
+                .monster_experience(&facts, CLASSES, no_rolls, short)
                 .unwrap_err(),
             "time limit exceeded",
             text,
@@ -631,8 +957,10 @@ fn each_call_starts_without_state_from_earlier_calls() {
 
 #[test]
 fn the_editor_profile_exposes_only_the_experience_hook() {
-    let profile = monster_experience_declarations();
+    let profile = monster_experience_declarations(CLASSES);
     for alias in [
+        "CharacterClass",
+        "Classes",
         "ExperienceContributor",
         "ExperienceMember",
         "MonsterExperience",
@@ -646,4 +974,12 @@ fn the_editor_profile_exposes_only_the_experience_hook() {
     }
     assert_eq!(profile.matches("read on_").count(), 1, "{profile}");
     assert!(profile.contains("read on_monster_experience:"));
+    for field in [
+        "read dark_knight: CharacterClass,",
+        "read fairy_elf: CharacterClass,",
+        "read class: CharacterClass,",
+        "(kill: MonsterExperience, classes: Classes)",
+    ] {
+        assert!(profile.contains(field), "{field}");
+    }
 }
