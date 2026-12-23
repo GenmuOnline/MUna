@@ -5,6 +5,8 @@
 //! - [Module::reset] prepares an in-game reset for a command or NPC.
 //! - [Module::post_price] computes a publication price in Zen.
 //! - [Module::vault_withdrawal_fee] quotes a vault withdrawal fee in Zen.
+//! - [Module::death_zen_loss] computes the carried Zen lost on a death by a monster.
+//! - [Module::death_zen_losses] also computes the losses of the vaults the host lends.
 //! - [Module::prepare_chat] validates a world profile for chat presentation.
 //! - [Module::on_win] proposes a prize for a confirmed winner.
 //! - [Module::on_box_open] proposes table edits for one opening.
@@ -16,6 +18,8 @@ mod boxes;
 mod catalog;
 mod chat;
 mod commands;
+mod death_zen_loss;
+mod death_zen_vaults;
 mod module;
 mod player;
 mod post_price;
@@ -38,6 +42,8 @@ pub use commands::{
     CommandConfig, CommandDecision, CommandRegistry, CommandRequest, MOVE_PERMISSION, MoveContext,
     MoveDecision, MoveDestination, command_declarations, move_command_declarations,
 };
+pub use death_zen_loss::{DeathZenLoss, death_zen_loss_declarations};
+pub use death_zen_vaults::{DeathVault, DeathZenLosses, death_zen_vault_declarations};
 pub use mlua;
 pub use module::{Error, Limits, ListenerError, Module, Phase};
 pub use player::{Character, GmContext, Player, Stats};

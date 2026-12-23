@@ -12,6 +12,12 @@ PROFILES = {
     "move": ("examples/move.luau",),
     "post-price": ("examples/post_price.luau",),
     "vault-fee": ("examples/vault_fee.luau",),
+    "death-zen-loss": ("examples/death_zen_loss.luau",),
+    "death-zen-vaults": (
+        "examples/death_zen_loss.luau",
+        "examples/death_zen_two_vaults.luau",
+        "examples/death_zen_selected_vault.luau",
+    ),
     "chat": ("examples/chat.luau",),
     "rewards": (
         "examples/reward-ancient.luau",

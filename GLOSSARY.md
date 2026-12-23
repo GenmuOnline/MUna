@@ -42,6 +42,8 @@ Una persona que administra un mundo prepara el equipo inicial de los personajes.
 
 **Cotización** es el importe en Zen que devuelve una regla para una operación. El servidor decide si puede realizarla y confirma el movimiento y el cobro juntos.
 
+**Pérdida al morir** es el Zen que pierde un personaje cuando lo mata un monstruo. El servidor calcula los importes por defecto. La regla puede elegir cuánto descontar de la mochila y de cada baúl disponible, desde cero hasta su saldo. El servidor confirma todos los descuentos juntos.
+
 **Paleta** reúne los colores de presentación que la generación y el mundo habilitan para cada canal de chat. `Default` conserva el estilo nativo del canal.
 
 **Grupo de premios** reúne las entradas y pesos que el servidor valida para un evento. La regla de premios puede solicitar una pieza de ese grupo para el ganador confirmado.
