@@ -28,7 +28,9 @@ pub(crate) fn number<T: TryFrom<u32>>(value: &Value, name: &str) -> Result<T> {
 
 pub(crate) fn plain<'a>(value: &'a Value, name: &str) -> Result<&'a Table> {
     if let Value::Table(t) = value
-        && t.metatable().is_none()
+        // `metatable` panics when mlua cannot grow its reference stack. Review this
+        // hidden API whenever the `mlua` pin changes.
+        && !t.has_metatable()
     {
         return Ok(t);
     }
