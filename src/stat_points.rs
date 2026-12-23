@@ -6,6 +6,7 @@ use mlua::{AnyUserData, Error, Function, Lua, MultiValue, Result, Table, Value};
 
 use crate::{
     Limits, ListenerError, Module,
+    catalog::{class_hint, host_keys},
     module::{check_parameters, in_phase},
     values::{number, seal},
 };
@@ -51,7 +52,9 @@ impl Module {
     /// table value above the maximum is rejected.
     ///
     /// A failed evaluation supplies no points. Its message starts with the phase
-    /// which failed: `load`, `validation` of the host's facts, `call` or `decode`.
+    /// which failed: `validation` of the host's class keys and class, `load` of
+    /// the module, `lend` of the views, `call` of the rule or `decode` of its
+    /// result.
     pub fn stat_points(
         &self,
         level_up: &StatLevelUp<'_>,
@@ -61,27 +64,30 @@ impl Module {
     ) -> std::result::Result<u16, ListenerError> {
         let phase = Cell::new("load");
         // A deadline check closes each step, so that a late step is the one reported.
-        self.evaluate(EVENT, classes, limits, |lua, _, classes| {
+        self.evaluate_profile(EVENT, limits, |lua| {
             limits.check()?;
             phase.set("validation");
-            let class: AnyUserData = classes
-                .get(level_up.class)
-                .map_err(|error| Error::runtime(format!("class of the level up: {error}")))?;
+            check_facts(level_up, classes, limits)?;
             limits.check()?;
             phase.set("load");
             let listener = self.load_stat_points(lua)?;
-            let view = level_up_view(lua, level_up, class)?;
             limits.check()?;
-            phase.set("call");
-            let returned = listener.call((view, classes))?;
-            limits.check()?;
-            phase.set("decode");
-            points(returned, max_points).map_err(|error| {
-                if let Some(line) = listener.info().line_defined {
-                    Error::runtime(format!("{}:{line}: {error}", self.name))
-                } else {
-                    error
-                }
+            phase.set("lend");
+            lua.scope(|scope| {
+                let classes = crate::catalog::classes(lua, scope, classes)?;
+                let view = level_up_view(lua, level_up, classes.get(level_up.class)?)?;
+                limits.check()?;
+                phase.set("call");
+                let returned = listener.call((view, classes))?;
+                limits.check()?;
+                phase.set("decode");
+                points(returned, max_points).map_err(|error| {
+                    if let Some(line) = listener.info().line_defined {
+                        Error::runtime(format!("{}:{line}: {error}", self.name))
+                    } else {
+                        error
+                    }
+                })
             })
         })
         .map_err(|error| in_phase(&phase, error))
@@ -96,12 +102,25 @@ impl Module {
             if listener.is_some() {
                 return Err(Error::runtime("duplicate on_stat_points"));
             }
-            check_parameters(EVENT, function, 2)?;
+            check_parameters(function, EVENT, ["level_up", "classes"])?;
             listener = Some(function.clone());
             Ok(())
         })?;
         listener.ok_or_else(|| Error::runtime("missing on_stat_points"))
     }
+}
+
+/// Every fact the host could get wrong, checked before the module runs.
+fn check_facts(level_up: &StatLevelUp<'_>, classes: &[&str], limits: Limits) -> Result<()> {
+    let keys = host_keys(classes, limits)?;
+    let class = level_up.class;
+    if keys.contains(class) {
+        return Ok(());
+    }
+    Err(Error::runtime(format!(
+        "class {class:?} of the level up is not in the generation's classes{}",
+        class_hint(class, &keys)
+    )))
 }
 
 fn level_up_view(lua: &Lua, level_up: &StatLevelUp<'_>, class: AnyUserData) -> Result<Table> {

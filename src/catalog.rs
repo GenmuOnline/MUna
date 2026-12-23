@@ -1,14 +1,14 @@
 //! Typed views into one generation. All game calculations belong to the host.
 use crate::{
     Limits, Module, StarterArgs,
-    values::{insert, number, plain, seal, text},
+    values::{close, insert, number, plain, seal, text},
 };
 use mlua::{
     Error, Lua, MetaMethod, MultiValue, Result, Scope, Table, UserData, UserDataFields,
     UserDataMethods, Value,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     num::{NonZeroU8, NonZeroUsize},
     time::Instant,
 };
@@ -37,6 +37,28 @@ pub struct StarterGrant {
     pub count: NonZeroU8,
     pub slot: Option<u8>,
     pub options: BTreeMap<String, u8>,
+}
+
+/// Check the host's class keys in Rust, before any module runs.
+pub(crate) fn host_keys<'a>(classes: &[&'a str], limits: Limits) -> Result<BTreeSet<&'a str>> {
+    let mut keys = BTreeSet::new();
+    for &key in classes {
+        limits.check()?;
+        if key.is_empty() || key.contains('\0') || !keys.insert(key) {
+            return Err(Error::runtime(format!(
+                "invalid or duplicate catalog key {key:?}"
+            )));
+        }
+    }
+    Ok(keys)
+}
+
+/// The suggestion to append when the host lends an unknown class.
+pub(crate) fn class_hint(class: &str, keys: &BTreeSet<&str>) -> String {
+    keys.iter()
+        .find(|key| close(class, key))
+        .map(|key| format!("; did you mean classes.{key}?"))
+        .unwrap_or_default()
 }
 
 struct Class<'a>(&'a str);

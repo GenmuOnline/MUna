@@ -256,22 +256,24 @@ impl fmt::Display for ListenerError {
 }
 impl std::error::Error for ListenerError {}
 
-/// Reject a rule which declares more than its profile lends, so that a parameter
-/// never reads `nil` in silence. A C function always counts as variadic.
-pub(crate) fn check_parameters(event: &str, listener: &Function, lent: u8) -> mlua::Result<()> {
+/// Reject a rule which declares more than the two arguments its profile lends.
+/// Luau would fill any further parameter with `nil`, so a rule expecting more
+/// would decide from the wrong facts. A C function always counts as variadic.
+pub(crate) fn check_parameters(
+    listener: &Function,
+    event: &str,
+    lent: [&str; 2],
+) -> mlua::Result<()> {
     let info = listener.info();
-    if info.num_params <= lent && !info.is_vararg {
+    if info.num_params <= 2 && !info.is_vararg {
         return Ok(());
     }
-    let declared = info.num_params;
-    let noun = if declared == 1 {
-        "parameter"
-    } else {
-        "parameters"
-    };
-    let rest = if info.is_vararg { " and `...`" } else { "" };
+    let [first, second] = lent;
+    let variadic = if info.is_vararg { " and `...`" } else { "" };
     Err(mlua::Error::runtime(format!(
-        "{event} callback declares {declared} {noun}{rest}; expected at most {lent} and no `...`"
+        "{event} expects at most 2 parameters ({first}, {second}) without `...`, \
+         but the rule declares {}{variadic}",
+        info.num_params
     )))
 }
 

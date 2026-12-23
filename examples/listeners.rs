@@ -158,12 +158,13 @@ fn stat_points(classes: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
             deadline: Instant::now() + Duration::from_secs(2),
         })
     };
+    let preparation = limits()?;
     let rule = Module::compile(
         "stat_points.luau",
         include_str!("stat_points.luau"),
-        limits()?.deadline,
+        preparation.deadline,
     )?;
-    rule.validate_stat_points(limits()?)?;
+    rule.validate_stat_points(preparation)?;
     // A Dark Lord who reaches level 221 with seven points in the host's table.
     let level_up = StatLevelUp {
         class: "dark_lord",

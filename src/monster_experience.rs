@@ -10,8 +10,9 @@ use mlua::{AnyUserData, Error, FromLua, Function, Lua, MultiValue, Result, Table
 
 use crate::{
     Limits, ListenerError, Module,
-    module::in_phase,
-    values::{close, method, number, plain, seal, seal_list},
+    catalog::{class_hint, host_keys},
+    module::{check_parameters, in_phase},
+    values::{method, number, plain, seal, seal_list},
 };
 
 const EVENT: &str = "on_monster_experience";
@@ -169,24 +170,9 @@ impl Module {
             Ok(())
         })?;
         let listener = listener.ok_or_else(|| Error::runtime("missing on_monster_experience"))?;
-        check_arity(&listener)?;
+        check_parameters(&listener, EVENT, ["kill", "classes"])?;
         Ok(listener)
     }
-}
-
-/// A rule receives `kill` and `classes`. Luau would fill any further parameter
-/// with `nil`, so a rule expecting more would propose from the wrong facts.
-fn check_arity(listener: &Function) -> Result<()> {
-    let info = listener.info();
-    if info.num_params <= 2 && !info.is_vararg {
-        return Ok(());
-    }
-    let variadic = if info.is_vararg { " and `...`" } else { "" };
-    Err(Error::runtime(format!(
-        "on_monster_experience expects at most 2 parameters (kill, classes) without `...`, \
-         but the rule declares {}{variadic}",
-        info.num_params
-    )))
 }
 
 /// Invoke the rule with the roll methods, which expire when this returns.
@@ -247,11 +233,7 @@ fn check_class(member: &ExperienceMember<'_>, keys: &BTreeSet<&str>) -> Result<(
     if keys.contains(class) {
         return Ok(());
     }
-    let hint = keys
-        .iter()
-        .find(|key| close(class, key))
-        .map(|key| format!("; did you mean classes.{key}?"))
-        .unwrap_or_default();
+    let hint = class_hint(class, keys);
     Err(Error::runtime(format!(
         "recipient {} has class {class:?}, which is not in the generation's classes{hint}",
         member.recipient.0
@@ -268,15 +250,7 @@ struct Lent {
 impl Lent {
     /// Every fact the host could get wrong, checked before the module runs.
     fn check(kill: &MonsterExperience<'_>, classes: &[&str], limits: Limits) -> Result<Self> {
-        let mut keys = BTreeSet::new();
-        for &key in classes {
-            limits.check()?;
-            if key.is_empty() || key.contains('\0') || !keys.insert(key) {
-                return Err(Error::runtime(format!(
-                    "invalid or duplicate catalog key {key:?}"
-                )));
-            }
-        }
+        let keys = host_keys(classes, limits)?;
 
         let contributors = Recipients::unique(
             kill.contributions.iter().map(|c| c.member.recipient),

@@ -234,7 +234,7 @@ Decisión: `-0.0` se acepta como 0, igual que en la experiencia por monstruo. Es
 
 Para redondear hacia abajo usá `//`, por ejemplo `level_up.default_points * 12 // 10`. La biblioteca `math` no está disponible.
 
-`Module::validate_stat_points` comprueba el registro. `Module::stat_points` recibe además las claves de clase de la generación y rechaza una clase del servidor que no esté en ellas. Cada llamada usa una VM nueva y lleva su propio presupuesto. El mensaje de un error empieza con la fase que falló: `load` (el catálogo, la carga del módulo y el préstamo de la vista), `validation` de la clase que presta el servidor, `call` o `decode`. Probá la regla con cada clase y con los niveles donde cambia.
+`Module::validate_stat_points` comprueba el registro. `Module::stat_points` recibe además las claves de clase de la generación y rechaza una clase del servidor que no esté en ellas. Cada llamada usa una VM nueva y lleva su propio presupuesto. El mensaje de un error empieza con la fase que falló, con los mismos nombres que la experiencia por monstruo: `validation` (claves de clase vacías o repetidas, o una clase que no está entre ellas, antes de cargar el módulo), `load`, `lend` (construir `level_up` y `classes`), `call` o `decode`. `validate_stat_points` informa siempre `load`. Probá la regla con cada clase y con los niveles donde cambia.
 
 En el servidor está previsto, y todavía no conectado, que la regla se evalúe al arrancar para cada clase y nivel. Si falla una sola evaluación se rechaza el conjunto completo y el mundo no abre: la tabla TOML no se usa como respaldo. Para el editor, el servidor genera `stat_points_declarations(classes)`. Con las clases de prueba, usá `cargo run --locked --example declarations -- stat-points`.
 

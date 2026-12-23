@@ -192,11 +192,35 @@ fn any_other_result_is_rejected_whole() {
 }
 
 #[test]
-fn a_host_class_outside_the_catalog_is_rejected() {
-    let error = points(&rule("return 1"), level_up("dark_lrod", 2, 5), 7).unwrap_err();
-    assert!(error.message.starts_with("validation: "), "{error}");
-    assert!(error.message.contains("class of the level up"), "{error}");
-    assert_rejected(error, "did you mean classes.dark_lord?", "unknown class");
+fn wrong_host_classes_are_rejected_before_the_module_runs() {
+    let broken = module("error('falló')");
+    for (class, keys, reason) in [
+        (
+            "dark_lrod",
+            CLASSES,
+            "class \"dark_lrod\" of the level up is not in the generation's classes; \
+             did you mean classes.dark_lord?",
+        ),
+        ("", CLASSES, "class \"\" of the level up is not in"),
+        (
+            "dark_lord",
+            &["dark_lord", "dark_lord"][..],
+            "invalid or duplicate catalog key \"dark_lord\"",
+        ),
+        (
+            "dark_lord",
+            &["dark_lord", ""][..],
+            "invalid or duplicate catalog key \"\"",
+        ),
+    ] {
+        let error = broken
+            .stat_points(&level_up(class, 2, 5), keys, 7, limits())
+            .unwrap_err();
+        assert!(error.message.starts_with("validation: "), "{error}");
+        assert_eq!(error.message.matches("runtime error").count(), 1, "{error}");
+        assert!(!error.message.contains("traceback"), "{error}");
+        assert_rejected(error, reason, class);
+    }
 }
 
 #[test]
@@ -373,15 +397,18 @@ fn the_editor_profile_exposes_only_the_stat_points_hook() {
 #[test]
 fn a_rule_declaring_more_than_the_profile_lends_is_rejected_at_registration() {
     for (parameters, declared) in [
-        ("level_up, classes, bonus", "3 parameters"),
-        ("a, b, c, d", "4 parameters"),
-        ("...", "0 parameters and `...`"),
-        ("level_up, ...", "1 parameter and `...`"),
-        ("level_up, classes, ...", "2 parameters and `...`"),
+        ("level_up, classes, bonus", "3"),
+        ("a, b, c, d", "4"),
+        ("...", "0 and `...`"),
+        ("level_up, ...", "1 and `...`"),
+        ("level_up, classes, ...", "2 and `...`"),
     ] {
         let text = format!("MUna.on_stat_points(function({parameters}) return 0 end)");
         let extra = module(&text);
-        let reason = format!("declares {declared}; expected at most 2 and no `...`");
+        let reason = format!(
+            "expects at most 2 parameters (level_up, classes) without `...`, \
+             but the rule declares {declared}"
+        );
         for error in [
             extra.validate_stat_points(limits()).unwrap_err(),
             points(&extra, dark_lord(), 7).unwrap_err(),
