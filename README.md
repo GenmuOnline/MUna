@@ -8,7 +8,7 @@ En `mu-world` ya se pueden configurar [viajes](https://github.com/GenmuOnline/mu
 
 ## Probar los listeners
 
-Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example listeners`. El [anfitrión de ejemplo](examples/listeners.rs) presta un Dark Lord de nivel 400 con diez resets. `/lvl` informa el nivel, `/rr ahora` rechaza los argumentos y `/rr` propone el nivel 1, las bases de su clase y 3.300 puntos libres por 5.000.000 Zen. El saldo queda intacto.
+Con Rust 1.97.1 y un compilador de C++, ejecutá `cargo run --locked --example listeners`. El [anfitrión de ejemplo](examples/listeners.rs) presta un Dark Lord de nivel 400 con diez resets. `/lvl` informa el nivel, `/rr ahora` rechaza los argumentos y `/rr` propone el nivel 1, las bases de su clase y 3.300 puntos libres por 5.000.000 Zen. El saldo queda intacto. También propone 24 de experiencia base para un Bull Fighter.
 
 | Perfil | Módulo de ejemplo | Entrada desde Rust | Declaraciones para el editor |
 |---|---|---|---|
@@ -124,7 +124,7 @@ El editor permite algunas expresiones que el servidor rechaza al evaluar la regl
 
 ### Experiencia por monstruo
 
-`MUna.on_monster_experience` registra una sola fórmula que propone la experiencia base de una muerte. MUna ofrece el contrato. `mu-world` todavía no lo conecta, así que hoy solo se prueba con datos de ensayo. La propuesta es la base anterior a los topes, las tasas y los bonos del servidor, que no otorga nada por sí sola.
+`MUna.on_monster_experience` registra una sola fórmula que propone la experiencia base de una muerte. Esta es la primera revisión del perfil, independiente de `muna::API`, que versiona los kits. MUna ofrece el contrato. `mu-world` todavía no lo conecta, así que hoy solo se prueba con datos de ensayo. La propuesta es la base anterior a los topes, las tasas y los bonos del servidor, que no otorga nada por sí sola.
 
 El ejemplo [monster_experience.luau](examples/monster_experience.luau) usa valores fijos de ensayo. No es la fórmula de un mundo real.
 
@@ -145,7 +145,7 @@ MUna.on_monster_experience(function(kill)
 end)
 ```
 
-La fórmula recibe `kill`, de solo lectura durante la llamada.
+La fórmula recibe `kill` y `classes`, el catálogo de clases de la generación, ambos de solo lectura durante la llamada. Puede declarar solo `kill`.
 
 | Campo | Valor |
 | --- | --- |
@@ -153,8 +153,27 @@ La fórmula recibe `kill`, de solo lectura durante la llamada.
 | `kill.monster_level` | Nivel del monstruo, de 0 a 65.535. |
 | `kill.monster_max_life` | Vida máxima del monstruo, de 1 a 4.294.967.295. |
 | `kill.finisher_level` | Nivel del rematador efectivo, de 1 a 65.535. Puede no figurar en ninguna lista. |
-| `kill.contributions` | Lista de quienes hicieron daño, en el orden del servidor. Cada uno trae `recipient`, `level`, `class_key` y `damage`. |
-| `kill.party_members` | Lista de miembros del grupo que cuentan, con `recipient`, `level` y `class_key`. En modo individual está vacía. |
+| `kill.contributions` | Lista de quienes hicieron daño, en el orden del servidor. Cada uno trae `recipient`, `level`, `class` y `damage`. |
+| `kill.party_members` | Lista de miembros del grupo que cuentan, con `recipient`, `level` y `class`. En modo individual está vacía. |
+
+`level` es el nivel del personaje, de 1 a 65.535. `damage` son los puntos de vida que le quitó al monstruo, de 1 a 4.294.967.295. `class` es el objeto de su clase en `classes`: se compara por igualdad, y `class.key` da la clave estable. Una clave mal escrita en `classes` detiene la regla y sugiere la correcta.
+
+```luau
+MUna.on_monster_experience(function(kill, classes)
+    local shares = {}
+    for index, member in ipairs(kill.party_members) do
+        local experience = if member.class == classes.fairy_elf then 16 else 14
+        shares[index] = { recipient = member.recipient, base_experience = experience }
+    end
+    if kill.mode == "individual" then
+        for index, contribution in ipairs(kill.contributions) do
+            shares[index] = { recipient = contribution.recipient, base_experience = 24 }
+        end
+        return { shares = shares }
+    end
+    return { shares = shares, party_total = if #shares == 0 then 0 else 24 }
+end)
+```
 
 `recipient` es un número de 1 a 65.535 que identifica a un personaje dentro de esta llamada. Si el mismo personaje está en las dos listas, el servidor le presta el mismo número.
 
@@ -168,11 +187,11 @@ Cada sorteo se pide como máximo una vez. Pedirlo de nuevo, hacerlo en el otro m
 La regla devuelve una sola tabla.
 
 - En modo individual, `{ shares = { { recipient = 1, base_experience = 24 } } }`, con exactamente una parte por aportante.
-- En modo grupo, `{ shares = { ... }, party_total = 24 }`, con exactamente una parte por miembro y el total común antes del reparto. `party_total` es obligatorio aunque el grupo esté vacío. MUna no comprueba que coincida con la suma de las partes.
+- En modo grupo, `{ shares = { ... }, party_total = 24 }`, con exactamente una parte por miembro y el total común antes del reparto. `party_total` es obligatorio aunque el grupo esté vacío, y en ese caso debe ser cero. Con miembros, MUna no comprueba que coincida con la suma de las partes.
 
-Las partes con cero se escriben igual. `base_experience` y `party_total` son enteros desde 0 y menores que 2^64. Por encima de 2^53 Luau no puede representar todos los enteros, y se recibe el valor que Luau haya calculado. Una fracción, un negativo, un texto, `NaN`, infinito, un campo de más, un hueco en la lista, un destinatario repetido, ajeno o ausente, o un segundo valor de retorno rechazan la propuesta completa.
+La regla puede listar las partes en cualquier orden. El servidor las recibe en el orden de la lista que prestó: `contributions` en individual y `party_members` en grupo. La tabla devuelta, `shares` y cada parte son tablas planas, sin metatabla, así que no se puede devolver una vista de `kill`. Las partes con cero se escriben igual. `base_experience` y `party_total` son enteros desde 0 y menores que 2^64. `-0.0` vale 0. Por encima de 2^53 Luau no puede representar todos los enteros, y se recibe el valor que Luau haya calculado. Una fracción, un negativo, un texto, `NaN`, infinito, un campo de más, un hueco en la lista, un destinatario repetido, ajeno o ausente, o un segundo valor de retorno rechazan la propuesta completa.
 
-`Module::validate_monster_experience` comprueba el registro. Probá la fórmula en los dos modos antes de activarla. Para el editor, usá `cargo run --locked --example declarations -- monster-experience`.
+`Module::validate_monster_experience` comprueba el registro. `Module::monster_experience` recibe además las claves de clase de la generación y rechaza una clase del servidor que no esté en ellas. El mensaje de un error empieza con la fase que falló: `load`, `validation` de los datos del servidor, `lend`, `call` o `decode`. Probá la fórmula en los dos modos antes de activarla. Para el editor, el servidor genera `monster_experience_declarations(classes)`. Con las clases de prueba, usá `cargo run --locked --example declarations -- monster-experience`.
 
 ### Precio de /post
 

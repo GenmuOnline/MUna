@@ -26,6 +26,7 @@ Desde la raíz, ejecutá `cargo run --locked --example listeners`. La demo usa u
 3. El perfil de reset calcula el cambio. La [regla elegida en la demo](../examples/reset.luau) propone cobrar 5.000.000 Zen, volver al nivel 1, restaurar las bases de la clase y reemplazar los 120 puntos libres por 3.300. La demo comprueba que el personaje conserva su saldo de Zen.
 4. La [fórmula de precio de post](../examples/post_price.luau) calcula 9.000 Zen para ese personaje de nivel 400 con dos publicaciones previas en 60 segundos.
 5. La [regla del baúl](../examples/vault_fee.luau) cotiza 0 Zen para un ítem y 1.000 Zen para un retiro de Zen, sin mover ni cobrar nada.
+6. La [regla de experiencia](../examples/monster_experience.luau) propone 24 de experiencia base para un jugador de nivel 1 que hizo los 120 puntos de daño a un Bull Fighter de nivel 6. Son valores de ensayo.
 
 La [variante acumulativa](../examples/cumulative.luau) sumaría 400 a los 120 puntos libres y conservaría los atributos asignados. Podés comparar las dos propuestas con `cargo test --locked --test reset`. Esas pruebas tampoco requieren PostgreSQL.
 
@@ -42,7 +43,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comisión de retiro del baúl (`vault-fee`) | `muna::vault_fee_declarations()` | `VaultWithdrawalFee` y el registro `on_vault_withdrawal_fee` |
 | Pérdida de Zen al morir (`death-zen-loss`) | `muna::death_zen_loss_declarations()` | `DeathZenLoss` y el registro `on_death_zen_loss` |
 | Pérdida al morir con baúles (`death-zen-vaults`) | `muna::death_zen_vault_declarations()` | `DeathZenLoss` con `vaults`, `DeathVault` y el registro `on_death_zen_loss` |
-| Experiencia por monstruo (`monster-experience`) | `muna::monster_experience_declarations()` | `MonsterExperience`, sus listas y el registro `on_monster_experience` |
+| Experiencia por monstruo (`monster-experience`) | `muna::monster_experience_declarations(classes)` | `MonsterExperience`, sus listas, `classes` como argumento y el registro `on_monster_experience` |
 | Chat | `muna::chat_declarations(&profile)` | Remitente y propuesta visual en `on_chat` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 | Premios | `muna::reward_declarations(items, groups)` | Ganador, grupos de premios y definiciones en `on_win` |
