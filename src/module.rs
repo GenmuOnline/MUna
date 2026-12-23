@@ -259,11 +259,7 @@ impl std::error::Error for ListenerError {}
 /// Reject a rule which declares more than the two arguments its profile lends.
 /// Luau would fill any further parameter with `nil`, so a rule expecting more
 /// would decide from the wrong facts. A C function always counts as variadic.
-pub(crate) fn check_parameters(
-    listener: &Function,
-    event: &str,
-    lent: [&str; 2],
-) -> mlua::Result<()> {
+pub(crate) fn check_arity(listener: &Function, event: &str, lent: [&str; 2]) -> mlua::Result<()> {
     let info = listener.info();
     if info.num_params <= 2 && !info.is_vararg {
         return Ok(());

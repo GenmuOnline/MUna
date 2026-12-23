@@ -7,7 +7,7 @@ use mlua::{AnyUserData, Error, Function, Lua, MultiValue, Result, Table, Value};
 use crate::{
     Limits, ListenerError, Module,
     catalog::{class_hint, host_keys},
-    module::{check_parameters, in_phase},
+    module::{check_arity, in_phase},
     values::{number, seal},
 };
 
@@ -102,7 +102,7 @@ impl Module {
             if listener.is_some() {
                 return Err(Error::runtime("duplicate on_stat_points"));
             }
-            check_parameters(function, EVENT, ["level_up", "classes"])?;
+            check_arity(function, EVENT, ["level_up", "classes"])?;
             listener = Some(function.clone());
             Ok(())
         })?;

@@ -11,7 +11,7 @@ use mlua::{AnyUserData, Error, FromLua, Function, Lua, MultiValue, Result, Table
 use crate::{
     Limits, ListenerError, Module,
     catalog::{class_hint, host_keys},
-    module::{check_parameters, in_phase},
+    module::{check_arity, in_phase},
     values::{method, number, plain, seal, seal_list},
 };
 
@@ -170,7 +170,7 @@ impl Module {
             Ok(())
         })?;
         let listener = listener.ok_or_else(|| Error::runtime("missing on_monster_experience"))?;
-        check_parameters(&listener, EVENT, ["kill", "classes"])?;
+        check_arity(&listener, EVENT, ["kill", "classes"])?;
         Ok(listener)
     }
 }
