@@ -38,7 +38,7 @@ pub(crate) fn plain<'a>(value: &'a Value, name: &str) -> Result<&'a Table> {
 }
 
 // Suggest a single insertion, deletion, substitution or adjacent transposition.
-fn close(a: &str, b: &str) -> bool {
+pub(crate) fn close(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     if a.len().abs_diff(b.len()) > 1 {
         return false;

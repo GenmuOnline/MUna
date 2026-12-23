@@ -10,7 +10,7 @@ use mlua::{AnyUserData, Error, FromLua, Function, Lua, MultiValue, Result, Table
 
 use crate::{
     Limits, ListenerError, Module,
-    values::{method, number, plain, seal, seal_list},
+    values::{close, method, number, plain, seal, seal_list},
 };
 
 const EVENT: &str = "on_monster_experience";
@@ -116,8 +116,9 @@ impl Module {
     /// `roll` is called only when the rule asks, at most once per contributor or
     /// once for the party, and must return a value from 0 to 32,767. A failed
     /// evaluation supplies no share. Its message starts with the phase which
-    /// failed: `load`, `validation` of the host's facts, `lend`, `call` or
-    /// `decode`.
+    /// failed: `validation` of the host's class keys, ordinals and classes,
+    /// `load` of the module, `lend` of the views, `call` of the rule or `decode`
+    /// of its proposal.
     pub fn monster_experience(
         &self,
         kill: &MonsterExperience<'_>,
@@ -126,28 +127,29 @@ impl Module {
         limits: Limits,
     ) -> std::result::Result<MonsterExperienceProposal, ListenerError> {
         let phase = Cell::new("load");
-        self.evaluate(EVENT, classes, limits, |lua, _, classes| {
+        self.evaluate_profile(EVENT, limits, |lua| {
             phase.set("validation");
-            let lent = Lent::check(kill, limits)?;
+            let lent = Lent::check(kill, classes, limits)?;
             phase.set("load");
             let listener = self.load_monster_experience(lua)?;
             phase.set("lend");
-            let view = kill_view(lua, kill, &classes, limits)?;
             let rolls = RefCell::new(Rolls {
                 draw: roll,
                 asked: BTreeSet::new(),
                 limits,
             });
-            limits.check()?;
-            phase.set("call");
-            let returned = call_listener(lua, &listener, view, classes, &lent, &rolls)?;
-            phase.set("decode");
-            lent.proposal(lua, returned, limits).map_err(|error| {
-                if let Some(line) = listener.info().line_defined {
-                    Error::runtime(format!("{}:{line}: {error}", self.name))
-                } else {
-                    error
-                }
+            lua.scope(|scope| {
+                let classes = crate::catalog::classes(lua, scope, classes)?;
+                let view = kill_view(lua, kill, &classes, limits)?;
+                let returned = call_listener(lua, &listener, view, classes, &lent, &rolls, &phase)?;
+                phase.set("decode");
+                lent.proposal(lua, returned, limits).map_err(|error| {
+                    if let Some(line) = listener.info().line_defined {
+                        Error::runtime(format!("{}:{line}: {error}", self.name))
+                    } else {
+                        error
+                    }
+                })
             })
         })
         .map_err(|error| in_phase(&phase, error))
@@ -165,8 +167,25 @@ impl Module {
             listener = Some(function.clone());
             Ok(())
         })?;
-        listener.ok_or_else(|| Error::runtime("missing on_monster_experience"))
+        let listener = listener.ok_or_else(|| Error::runtime("missing on_monster_experience"))?;
+        check_arity(&listener)?;
+        Ok(listener)
     }
+}
+
+/// A rule receives `kill` and `classes`. Luau would fill any further parameter
+/// with `nil`, so a rule expecting more would propose from the wrong facts.
+fn check_arity(listener: &Function) -> Result<()> {
+    let info = listener.info();
+    if info.num_params <= 2 && !info.is_vararg {
+        return Ok(());
+    }
+    let variadic = if info.is_vararg { " and `...`" } else { "" };
+    Err(Error::runtime(format!(
+        "on_monster_experience expects at most 2 parameters (kill, classes) without `...`, \
+         but the rule declares {}{variadic}",
+        info.num_params
+    )))
 }
 
 fn in_phase(phase: &Cell<&str>, mut error: ListenerError) -> ListenerError {
@@ -182,6 +201,7 @@ fn call_listener<F: FnMut(ExperienceRoll) -> u16>(
     classes: Table,
     lent: &Lent,
     rolls: &RefCell<Rolls<F>>,
+    phase: &Cell<&str>,
 ) -> Result<MultiValue> {
     lua.scope(|scope| {
         method(scope, &view, "roll_for", |args| {
@@ -193,6 +213,8 @@ fn call_listener<F: FnMut(ExperienceRoll) -> u16>(
             borrow(rolls)?.lend(ExperienceRoll::Party)
         })?;
         seal(lua, &view, "kill")?;
+        borrow(rolls)?.limits.check()?;
+        phase.set("call");
         listener.call((view, classes))
     })
 }
@@ -224,6 +246,22 @@ impl Recipients {
     }
 }
 
+fn check_class(member: &ExperienceMember<'_>, keys: &BTreeSet<&str>) -> Result<()> {
+    let class = member.class;
+    if keys.contains(class) {
+        return Ok(());
+    }
+    let hint = keys
+        .iter()
+        .find(|key| close(class, key))
+        .map(|key| format!("; did you mean classes.{key}?"))
+        .unwrap_or_default();
+    Err(Error::runtime(format!(
+        "recipient {} has class {class:?}, which is not in the generation's classes{hint}",
+        member.recipient.0
+    )))
+}
+
 /// The ordinals of one call, against which requests and results are checked.
 struct Lent {
     contributors: Recipients,
@@ -232,7 +270,18 @@ struct Lent {
 }
 
 impl Lent {
-    fn check(kill: &MonsterExperience<'_>, limits: Limits) -> Result<Self> {
+    /// Every fact the host could get wrong, checked before the module runs.
+    fn check(kill: &MonsterExperience<'_>, classes: &[&str], limits: Limits) -> Result<Self> {
+        let mut keys = BTreeSet::new();
+        for &key in classes {
+            limits.check()?;
+            if key.is_empty() || key.contains('\0') || !keys.insert(key) {
+                return Err(Error::runtime(format!(
+                    "invalid or duplicate catalog key {key:?}"
+                )));
+            }
+        }
+
         let contributors = Recipients::unique(
             kill.contributions.iter().map(|c| c.member.recipient),
             "contributor",
@@ -246,6 +295,14 @@ impl Lent {
                 limits,
             )?),
         };
+        let members = match kill.division {
+            ExperienceDivision::Individual => &[][..],
+            ExperienceDivision::Party(members) => members,
+        };
+        for member in kill.contributions.iter().map(|c| &c.member).chain(members) {
+            limits.check()?;
+            check_class(member, &keys)?;
+        }
         Ok(Self {
             contributors,
             party,
@@ -456,12 +513,7 @@ fn kill_view(
 
 /// Left unsealed so a contribution can add its damage.
 fn member_view(lua: &Lua, member: ExperienceMember<'_>, classes: &Table) -> Result<Table> {
-    let class: AnyUserData = classes.get(member.class).map_err(|error| {
-        Error::runtime(format!(
-            "class of recipient {}: {error}",
-            member.recipient.0
-        ))
-    })?;
+    let class: AnyUserData = classes.get(member.class)?;
     let view = lua.create_table()?;
     view.set("recipient", member.recipient.0.get())?;
     view.set("level", member.level.get())?;
@@ -474,7 +526,7 @@ fn only_members(table: &Table, name: &str, known: [&str; 2], limits: Limits) -> 
         limits.check()?;
         let written = match &key {
             Value::String(key) if known.iter().any(|member| key == member) => return Ok(()),
-            Value::String(key) => format!(" {:?}", key.to_string_lossy()),
+            Value::String(key) => format!(" {}", quoted(&key.as_bytes())),
             _ => String::new(),
         };
         let [first, second] = known;
@@ -483,6 +535,20 @@ fn only_members(table: &Table, name: &str, known: [&str; 2], limits: Limits) -> 
         )))
     })?;
     limits.check()
+}
+
+/// Quote a key the rule wrote, cutting a long one before it is copied and
+/// escaped outside the VM's memory budget.
+fn quoted(key: &[u8]) -> String {
+    const SHOWN: usize = 40;
+    match key.get(..SHOWN) {
+        Some(start) if key.len() > SHOWN => format!(
+            "{:?} (cut from {} bytes)",
+            String::from_utf8_lossy(start),
+            key.len()
+        ),
+        _ => format!("{:?}", String::from_utf8_lossy(key)),
+    }
 }
 
 fn ordinal(value: &Value) -> Result<ExperienceRecipient> {
@@ -558,11 +624,13 @@ mod tests {
                     asked: BTreeSet::new(),
                     limits,
                 });
-                let lent = Lent::check(&kill, limits)?;
+                let lent = Lent::check(&kill, &["dark_knight"], limits)?;
+                let phase = Cell::new("lend");
                 lua.scope(|scope| {
                     let classes = crate::catalog::classes(&lua, scope, &["dark_knight"])?;
                     let view = kill_view(&lua, &kill, &classes, limits)?;
-                    let returned = call_listener(&lua, &listener, view, classes, &lent, &rolls);
+                    let returned =
+                        call_listener(&lua, &listener, view, classes, &lent, &rolls, &phase);
                     assert_eq!(returned.is_ok(), succeeds, "{method}");
                     let request = request.replace("kill", "saved_kill");
                     let error = lua

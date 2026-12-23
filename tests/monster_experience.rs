@@ -143,6 +143,18 @@ fn the_operator_example_proposes_the_trial_values_in_both_modes() {
         .unwrap();
     assert!(nobody.shares.is_empty());
     assert_eq!(nobody.party_total, Some(0));
+
+    let rule = module(include_str!("../examples/monster_experience_classes.luau"));
+    let mixed = [member(2, 10, "dark_knight"), member(3, 10, "fairy_elf")];
+    let by_class = rule
+        .monster_experience(
+            &kill(&contributions, ExperienceDivision::Party(&mixed)),
+            CLASSES,
+            no_rolls,
+            limits(),
+        )
+        .unwrap();
+    assert_eq!(by_class.shares, shares(&[(2, 14), (3, 16)]));
 }
 
 #[test]
@@ -527,31 +539,93 @@ fn shares_come_back_in_the_lent_order() {
 }
 
 #[test]
-fn a_host_class_outside_the_catalog_is_rejected() {
-    let rule = formula("return 0");
+fn a_host_class_outside_the_catalog_is_rejected_before_the_module_runs() {
+    let rule = module("error('el módulo no debe cargarse')");
     let strangers = [ExperienceContributor {
         member: member(4, 1, "dark_wizard"),
         damage: NonZeroU32::MIN,
     }];
     let contributions = contributions();
     let outsider = [member(5, 1, "dark_lrod")];
-    for (facts, classes, who) in [
+    for (facts, classes, reason) in [
         (
             kill(&strangers, ExperienceDivision::Individual),
             CLASSES,
-            "recipient 4",
+            "recipient 4 has class \"dark_wizard\", which is not in the generation's classes",
         ),
         (
             kill(&contributions, ExperienceDivision::Party(&outsider)),
-            CLASSES,
-            "recipient 5",
+            &["dark_lord", "dark_knight"][..],
+            "recipient 5 has class \"dark_lrod\", which is not in the generation's classes; \
+             did you mean classes.dark_lord?",
         ),
     ] {
         let error = rule
             .monster_experience(&facts, classes, no_rolls, limits())
             .unwrap_err();
-        assert!(error.message.contains("unknown classes."), "{error}");
-        assert_rejected(error, who, who);
+        assert!(error.message.starts_with("validation: "), "{error}");
+        assert_rejected(error, reason, reason);
+    }
+}
+
+#[test]
+fn an_invalid_class_catalog_is_a_host_error() {
+    let contributions = contributions();
+    let facts = kill(&contributions, ExperienceDivision::Individual);
+    for classes in [
+        &["dark_knight", "dark_knight"][..],
+        &["dark_knight", ""],
+        &["dark_knight", "a\0b"],
+    ] {
+        let error = module("error('el módulo no debe cargarse')")
+            .monster_experience(&facts, classes, no_rolls, limits())
+            .unwrap_err();
+        assert!(error.message.starts_with("validation: "), "{error}");
+        assert_rejected(error, "invalid or duplicate catalog key", "catalog");
+    }
+}
+
+#[test]
+fn a_rule_declaring_more_than_its_two_parameters_is_rejected() {
+    for (parameters, declared) in [
+        ("kill, classes, extra", "declares 3"),
+        ("a, b, c, d", "declares 4"),
+        ("...", "declares 0 and `...`"),
+        ("kill, classes, ...", "declares 2 and `...`"),
+    ] {
+        let rule = module(&format!(
+            "MUna.on_monster_experience(function({parameters}) return {INDIVIDUAL} end)"
+        ));
+        let rejected = rule.validate_monster_experience(limits()).unwrap_err();
+        assert!(rejected.message.starts_with("load: "), "{rejected}");
+        assert_rejected(rejected, "expects at most 2 parameters", parameters);
+        assert_rejected(individual(&rule).unwrap_err(), declared, parameters);
+    }
+    for parameters in ["", "kill", "kill, classes"] {
+        let rule = module(&format!(
+            "MUna.on_monster_experience(function({parameters}) return {INDIVIDUAL} end)"
+        ));
+        rule.validate_monster_experience(limits()).unwrap();
+        assert!(individual(&rule).is_ok(), "{parameters}");
+    }
+}
+
+#[test]
+fn a_long_unknown_key_is_cut_in_the_diagnostic() {
+    for (member, table) in [
+        ("share", "{ shares = { { [key] = 1 } } }"),
+        ("proposal", "{ shares = {}, [key] = 1 }"),
+    ] {
+        let rule = formula(&format!(
+            "local key = '\\1' for i = 1, 16 do key ..= key end return {table}"
+        ));
+        let error = individual(&rule).unwrap_err();
+        assert!(error.message.len() < 1_000, "{}", error.message.len());
+        assert!(
+            error.message.contains(&format!("unknown {member} member")),
+            "{error}"
+        );
+        assert_rejected(error, "(cut from 65536 bytes); expected ", member);
     }
 }
 
@@ -584,7 +658,7 @@ fn an_error_names_the_phase_it_happened_in() {
         (
             "MUna.on_monster_experience(function() end)",
             kill(&unknown, ExperienceDivision::Individual),
-            "lend: ",
+            "validation: ",
         ),
     ] {
         let error = module(text)
@@ -608,46 +682,85 @@ fn an_error_names_the_phase_it_happened_in() {
     assert!(late.message.contains("time limit exceeded"), "{late}");
 }
 
+/// The first record was reached and rejected for its metatable.
+fn rejects_the_first_record(message: &str) -> bool {
+    message.starts_with("decode: ") && message.contains("expected a plain share table")
+}
+
+/// The VM ran out of memory or of room for references. Only the diagnostic is
+/// read, since a traceback names a "stack" for any exception.
+fn ran_out_of_resources(message: &str) -> bool {
+    let diagnostic = message.split("stack traceback:").next().unwrap_or_default();
+    [
+        "memory error",
+        "memory budget is too small",
+        "out of Lua stack",
+    ]
+    .iter()
+    .any(|cause| diagnostic.contains(cause))
+}
+
 #[test]
-fn a_long_returned_list_under_memory_pressure_fails_without_a_panic() {
-    // A panic inside mlua when its auxiliary stack cannot grow is suspected but
-    // has not been reproduced. This covers budgets around the smallest one which
-    // reaches the records. Collection timing makes that boundary uneven.
-    let lent: Vec<_> = (1..=256).map(|ordinal| contributor(ordinal, 1)).collect();
-    let facts = kill(&lent, ExperienceDivision::Individual);
-    for length in [2_u16, 63, 64, 65, 256] {
-        let rule = formula(&format!(
-            "local all = {{}} for i = 1, {length} do all[i] = {{}} end \
-             all[1] = kill.contributions[1] return {{ shares = all }}"
-        ));
-        let run = |bytes: usize| {
-            let budget = Limits {
-                memory_bytes: NonZeroUsize::new(bytes).unwrap(),
-                ..limits()
+fn a_returned_list_under_memory_pressure_fails_without_a_panic() {
+    // Each record held by the decoder takes one of mlua's references, so every
+    // length and several class counts move the point where that stack must grow.
+    let classes = [
+        "dark_knight",
+        "fairy_elf",
+        "dark_wizard",
+        "dark_lord",
+        "elf",
+    ];
+    for (class_count, lengths) in [(2, 1..=200_u16), (1, 1..=60), (5, 1..=60)] {
+        for length in lengths {
+            let lent: Vec<_> = (1..=length)
+                .map(|ordinal| contributor(ordinal, 1))
+                .collect();
+            let facts = kill(&lent, ExperienceDivision::Individual);
+            let rule = formula(&format!(
+                "local all = {{}} for i = 1, {length} do all[i] = {{}} end \
+                 all[1] = kill.contributions[1] return {{ shares = all }}"
+            ));
+            let run = |bytes: usize| {
+                let budget = Limits {
+                    memory_bytes: NonZeroUsize::new(bytes).unwrap(),
+                    ..limits()
+                };
+                rule.monster_experience(&facts, &classes[..class_count], no_rolls, budget)
+                    .unwrap_err()
+                    .message
             };
-            rule.monster_experience(&facts, CLASSES, no_rolls, budget)
-                .unwrap_err()
-                .message
-        };
-        let (mut low, mut high) = (1, 4 * 1024 * 1024);
-        while high - low > 256 {
-            let middle = low + (high - low) / 2;
-            if run(middle).contains("plain share") {
-                high = middle;
-            } else {
-                low = middle;
+            let case = format!("{length} records, {class_count} classes");
+            let (mut low, mut high) = (1, 4 * 1024 * 1024);
+            assert!(rejects_the_first_record(&run(high)), "{case}");
+            while high - low > 256 {
+                let middle = low + (high - low) / 2;
+                if rejects_the_first_record(&run(middle)) {
+                    high = middle;
+                } else {
+                    low = middle;
+                }
             }
-        }
-        for bytes in (high - 8 * 1024..=high + 256).step_by(256) {
-            let message = run(bytes).to_lowercase();
-            assert!(
-                ["plain share", "memory", "stack"]
-                    .iter()
-                    .any(|reason| message.contains(reason)),
-                "{length} {bytes}: {message}"
-            );
+            // The same budget does not always fail at the same place, and the
+            // search may stop at a lucky one. Climb until the record is reached.
+            let mut reached = false;
+            for bytes in (high - 4 * 1024..high + 256 * 1024).step_by(256) {
+                if reached && bytes > high + 2 * 1024 {
+                    break;
+                }
+                let message = run(bytes);
+                reached |= rejects_the_first_record(&message);
+                assert!(
+                    rejects_the_first_record(&message) || ran_out_of_resources(&message),
+                    "{case}, {bytes} bytes: {message}"
+                );
+            }
+            assert!(reached, "{case}");
         }
     }
+    let ordinary = individual(&formula("error('falló')")).unwrap_err().message;
+    assert!(!rejects_the_first_record(&ordinary), "{ordinary}");
+    assert!(!ran_out_of_resources(&ordinary), "{ordinary}");
     let clean = formula(&format!("return {INDIVIDUAL}"));
     assert_eq!(
         individual(&clean).unwrap().shares,
@@ -777,15 +890,15 @@ fn a_malformed_proposal_is_rejected() {
         ),
         (
             &format!("{{ shares = {{ {one}, {{ recipient = 0, base_experience = 1 }} }} }}"),
-            "recipient",
+            "recipient must be between 1 and 65535",
         ),
         (
             &format!("{{ shares = {{ {one}, {{ recipient = '2', base_experience = 1 }} }} }}"),
-            "recipient",
+            "invalid unsigned integer for recipient",
         ),
         (
             &format!("{{ shares = {{ {one}, {{ base_experience = 1 }} }} }}"),
-            "recipient",
+            "invalid unsigned integer for recipient",
         ),
         (
             &format!(
@@ -804,7 +917,11 @@ fn a_malformed_proposal_is_rejected() {
         assert_rejected(individual(&rule).unwrap_err(), reason, returned);
     }
     for (returned, reason) in [
-        (INDIVIDUAL, "unknown recipient 1"),
+        (
+            "{ shares = { { recipient = 2, base_experience = 5 }, \
+             { recipient = 1, base_experience = 0 } }, party_total = 5 }",
+            "unknown recipient 1",
+        ),
         (
             "{ shares = { { recipient = 2, base_experience = 1 }, \
                           { recipient = 3, base_experience = 1 } } }",

@@ -18,7 +18,10 @@ PROFILES = {
         "examples/death_zen_two_vaults.luau",
         "examples/death_zen_selected_vault.luau",
     ),
-    "monster-experience": ("examples/monster_experience.luau",),
+    "monster-experience": (
+        "examples/monster_experience.luau",
+        "examples/monster_experience_classes.luau",
+    ),
     "chat": ("examples/chat.luau",),
     "rewards": (
         "examples/reward-ancient.luau",

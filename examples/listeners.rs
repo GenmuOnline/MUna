@@ -119,12 +119,13 @@ fn monster_experience(classes: &[&str]) -> Result<(), Box<dyn std::error::Error>
             deadline: Instant::now() + Duration::from_secs(2),
         })
     };
+    let preparation = limits()?;
     let rule = Module::compile(
         "monster_experience.luau",
         include_str!("monster_experience.luau"),
-        limits()?.deadline,
+        preparation.deadline,
     )?;
-    rule.validate_monster_experience(limits()?)?;
+    rule.validate_monster_experience(preparation)?;
     // A Bull Fighter of level 6 and 120 life, killed by a lone player of level 1
     // who dealt all the damage.
     let contributions = [ExperienceContributor {
