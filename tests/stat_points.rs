@@ -487,6 +487,21 @@ fn two_modules_share_no_state_or_borrowed_class() {
 }
 
 #[test]
+fn a_wrong_number_of_results_names_the_count_and_the_maximum() {
+    for (body, count) in [
+        ("", 0),
+        ("return", 0),
+        ("return 1, 2", 2),
+        ("return 1, nil", 2),
+    ] {
+        let error = points(&rule(body), dark_lord(), 7).unwrap_err();
+        assert!(error.message.starts_with("decode: "), "{body}: {error}");
+        let reason = format!("must return one number from 0 to 7, got {count} values");
+        assert_rejected(error, &reason, body);
+    }
+}
+
+#[test]
 fn a_rejected_result_says_runtime_error_once() {
     let error = points(&rule("return 9"), dark_lord(), 7).unwrap_err();
     assert_eq!(

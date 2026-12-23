@@ -128,8 +128,11 @@ fn level_up_view(lua: &Lua, level_up: &StatLevelUp<'_>, class: AnyUserData) -> R
 }
 
 fn points(mut returned: MultiValue, max_points: u16) -> Result<u16> {
+    let count = returned.len();
     let [value] = returned.make_contiguous() else {
-        return Err(Error::runtime("on_stat_points must return one number"));
+        return Err(Error::runtime(format!(
+            "on_stat_points must return one number from 0 to {max_points}, got {count} values"
+        )));
     };
     number(value, "stat points")
         .ok()

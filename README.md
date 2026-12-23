@@ -228,7 +228,7 @@ La fórmula recibe `level_up` y `classes`, el catálogo de clases de la generaci
 | `level_up.level` | El nivel recién alcanzado, de 1 a 65.535. |
 | `level_up.default_points` | Los puntos de la tabla TOML del servidor para esa clase y ese nivel, sin bonos de ningún personaje, de 0 a 65.535. |
 
-La regla devuelve exactamente un número: un entero entre 0 y el máximo que el servidor fija en cada llamada. Un negativo, una fracción, un texto, una tabla, `NaN`, infinito, un número mayor que el máximo, ningún valor o más de uno rechazan la evaluación. El mensaje dice qué devolvió la regla y cuál era el máximo. MUna no compara `default_points` con ese máximo: si la tabla del servidor lo supera, devolverlo tal cual se rechaza.
+La regla devuelve exactamente un número: un entero entre 0 y el máximo que el servidor fija en cada llamada. Un negativo, una fracción, un texto, una tabla, `NaN`, infinito, un número mayor que el máximo, ningún valor o más de uno rechazan la evaluación. El mensaje dice qué devolvió la regla, o cuántos valores si no fue uno solo, y cuál era el máximo. MUna no compara `default_points` con ese máximo: si la tabla del servidor lo supera, devolverlo tal cual se rechaza.
 
 Decisión: `-0.0` se acepta como 0, igual que en la experiencia por monstruo. Es lo que da en Luau una cuenta como `-(a - b)` cuando `a` es igual a `b`.
 
