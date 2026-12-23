@@ -1,6 +1,8 @@
 # Guía de MUna
 
-MUna ejecuta reglas de Luau dentro de una aplicación Rust. En esta revisión podés preparar kits, resolver comandos y evaluar un reset con datos de prueba. La aplicación que llama al motor valida y confirma cada operación. `mu-server` integra MUna para los viajes. La comisión de retiro del baúl está en revisión en ese repositorio. La conexión de la pérdida de Zen al morir con el servidor está pendiente.
+MUna ejecuta reglas de Luau dentro de una aplicación Rust. Podés preparar kits, resolver comandos y evaluar un reset con datos de prueba. La aplicación que llama al motor valida y confirma cada operación.
+
+En `mu-world` ya podés configurar viajes, la comisión de retiro y la pérdida de Zen al morir. Para esta última regla usá el perfil `death-zen-vaults`. La [guía del servidor](https://github.com/GenmuOnline/mu-server/blob/832b4f2cdbad93345ae41136cbc823b6c7d5d769/docs/specs/perdida-de-zen.md) explica cómo activarlo, elegir los baúles y comprobar qué sucede ante un error.
 
 | Si querés… | Empezá por… |
 |---|---|

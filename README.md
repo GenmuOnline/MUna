@@ -1,6 +1,8 @@
 # MUna
 
-Biblioteca independiente en Rust con `mlua 0.12.3` y Luau. M1 conserva la API 1 de kits. M2 agrega entradas separadas para comandos y reset. La biblioteca permite probar reglas sin PostgreSQL ni un servidor instalado. `mu-server` integra MUna para los viajes. La comisión de retiro del baúl está en revisión en ese repositorio. La pérdida de Zen al morir se puede probar en la biblioteca y su conexión con el servidor está pendiente.
+Biblioteca independiente en Rust con `mlua 0.12.3` y Luau. M1 conserva la API 1 de kits. M2 agrega entradas separadas para comandos y reset. Podés probar las reglas sin PostgreSQL ni un servidor instalado.
+
+En `mu-world` ya se pueden configurar [viajes](https://github.com/GenmuOnline/mu-server/pull/123), [comisiones de retiro](https://github.com/GenmuOnline/mu-server/blob/832b4f2cdbad93345ae41136cbc823b6c7d5d769/docs/specs/comision-de-baul.md) y [pérdidas de Zen al morir](https://github.com/GenmuOnline/mu-server/blob/832b4f2cdbad93345ae41136cbc823b6c7d5d769/docs/specs/perdida-de-zen.md). Cada mundo elige qué reglas activa. El servidor comprueba los saldos y guarda los cambios.
 
 [Guía de MUna](docs/README.md) · [Especificación](docs/specs/muna.md) · [Plan](docs/specs/planes/2026-12-18-muna.md) · [Evidencia](docs/specs/evidencia/muna.md) · [Glosario](GLOSSARY.md)
 
@@ -71,7 +73,7 @@ end)
 
 ### Pérdida de Zen al morir
 
-`MUna.on_death_zen_loss` registra una sola fórmula para la muerte de un personaje a manos de un monstruo. La integración con `mu-server` está pendiente.
+`MUna.on_death_zen_loss` registra una sola fórmula para la muerte de un personaje a manos de un monstruo. Desde [mu-server #182](https://github.com/GenmuOnline/mu-server/pull/182), `mu-world` usa el [perfil con baúles](#cobrar-también-a-los-baúles) cuando se configura `[death_zen_module]`. El perfil del repack cobra solo a la mochila por defecto.
 
 ```luau
 MUna.on_death_zen_loss(function(death)
@@ -89,13 +91,15 @@ La fórmula recibe estos campos de solo lectura.
 | `death.carried_zen` | Zen de la mochila, de 0 a 4.294.967.295. |
 | `death.default_loss_zen` | Pérdida que calculó el servidor con su configuración. No debe superar `carried_zen`. |
 
-Devuelve exactamente un entero entre 0 y `carried_zen`. Cero significa que no se pierde Zen. El perfil de mochila, `Module::death_zen_loss`, solo proporciona estos cinco campos.
+En el perfil de mochila, `Module::death_zen_loss`, la fórmula solo recibe estos cinco campos y devuelve un entero entre 0 y `carried_zen`. Cero exime a la mochila. En el perfil con baúles, devolver un solo número conserva los descuentos configurados para los baúles.
 
-`Module::validate_death_zen_loss` comprueba el registro. La fórmula se ejecuta con `Module::death_zen_loss`, por eso conviene probarla con datos representativos antes de publicarla. Ante un error no hay resultado. El servidor decide qué hacer, confirma el descuento y conserva la revisión anterior si rechaza una candidata. Para el editor, obtené las declaraciones con `cargo run --locked --example declarations -- death-zen-loss`.
+`Module::validate_death_zen_loss` comprueba el registro. Probá la fórmula con saldos representativos antes de activarla. Para editar el perfil de mochila, generá las declaraciones con `cargo run --locked --example declarations -- death-zen-loss`.
 
 #### Cobrar también a los baúles
 
 Con `Module::death_zen_losses`, el servidor entrega en `death.vaults` todos los baúles disponibles de la cuenta, desde el principal (0) hasta el último que habilita el mundo. El administrador elige en Luau a cuáles cobrar y bajo qué condiciones. La regla usa el mismo registro `MUna.on_death_zen_loss` y recibe también los cinco campos de la mochila.
+
+Si la evaluación falla, se agota el tiempo o la respuesta es inválida, `mu-world` registra el error y aplica los importes de `[death]` del TOML para todos los saldos. Si ya pidió el cobro y PostgreSQL no lo confirma, [consulta el recibo de esa operación](https://github.com/GenmuOnline/mu-server/blob/832b4f2cdbad93345ae41136cbc823b6c7d5d769/docs/specs/perdida-de-zen.md#si-postgresql-no-confirma-el-cobro) para evitar cobrar dos veces.
 
 `death.vaults` es una lista de solo lectura, ordenada por posición, con índices de 1 a `#death.vaults`. Usá `vault.position` como clave de los descuentos. El primer elemento de la lista corresponde al baúl 0 cuando está disponible. Un índice numérico fuera de la lista devuelve `nil`. Una clave de otro tipo, incluso `nil`, invalida la regla. Si buscás el baúl seleccionado, contemplá que puede no haber ninguno antes de usar el índice.
 
