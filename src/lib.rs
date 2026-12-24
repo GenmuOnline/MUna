@@ -8,6 +8,7 @@
 //! - [Module::death_zen_loss] computes the carried Zen lost on a death by a monster.
 //! - [Module::death_zen_losses] also computes the losses of the vaults the host lends.
 //! - [Module::monster_experience] proposes the base experience of one monster kill.
+//! - [Module::stat_points] decides the attribute points of a level reached.
 //! - [Module::prepare_chat] validates a world profile for chat presentation.
 //! - [Module::on_win] proposes a prize for a confirmed winner.
 //! - [Module::on_box_open] proposes table edits for one opening.
@@ -29,6 +30,7 @@ mod proposals;
 mod reset;
 mod rewards;
 mod starter;
+mod stat_points;
 mod values;
 mod vault_fee;
 
@@ -58,6 +60,7 @@ pub use post_price::{PostPriceContext, post_price_declarations};
 pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};
 pub use rewards::{RewardProposal, RewardSettings, RewardSource, reward_declarations};
 pub use starter::{StarterArgs, declarations};
+pub use stat_points::{StatLevelUp, stat_points_declarations};
 pub use vault_fee::{VaultWithdrawalFee, VaultWithdrawalKind, vault_fee_declarations};
 
 /// Version of the original starter contract, independent of the crate version.

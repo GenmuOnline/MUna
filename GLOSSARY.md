@@ -48,6 +48,8 @@ Una persona que administra un mundo prepara el equipo inicial de los personajes.
 
 **Experiencia base** es la que propone la regla para un destinatario antes de los topes, las tasas y los bonos del servidor. En grupo, el **total común** es la experiencia del grupo antes del reparto.
 
+**Puntos por nivel** son los puntos de atributo libres que gana un personaje al alcanzar un nivel. El servidor tiene su tabla y la regla puede reemplazar el número dentro del máximo que él fija.
+
 **Paleta** reúne los colores de presentación que la generación y el mundo habilitan para cada canal de chat. `Default` conserva el estilo nativo del canal.
 
 **Grupo de premios** reúne las entradas y pesos que el servidor valida para un evento. La regla de premios puede solicitar una pieza de ese grupo para el ganador confirmado.

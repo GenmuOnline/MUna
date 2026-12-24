@@ -1,4 +1,4 @@
-use std::{fmt, num::NonZeroUsize, sync::Arc, time::Instant};
+use std::{cell::Cell, fmt, num::NonZeroUsize, sync::Arc, time::Instant};
 
 use mlua::{
     Function, Lua, LuaOptions, MultiValue, Scope, StdLib, Table, Value, VmState,
@@ -255,6 +255,46 @@ impl fmt::Display for ListenerError {
     }
 }
 impl std::error::Error for ListenerError {}
+
+/// Reject a rule which declares more than the two arguments its profile lends.
+/// Luau would fill any further parameter with `nil`, so a rule expecting more
+/// would decide from the wrong facts. A C function always counts as variadic.
+pub(crate) fn check_arity(listener: &Function, event: &str, lent: [&str; 2]) -> mlua::Result<()> {
+    let info = listener.info();
+    if info.num_params <= 2 && !info.is_vararg {
+        return Ok(());
+    }
+    let [first, second] = lent;
+    let variadic = if info.is_vararg { " and `...`" } else { "" };
+    Err(mlua::Error::runtime(format!(
+        "{event} expects at most 2 parameters ({first}, {second}) without `...`, \
+         but the rule declares {}{variadic}",
+        info.num_params
+    )))
+}
+
+/// Point a rejected result at the line which defines the listener.
+pub(crate) fn at_listener_line(
+    module: &str,
+    listener: &Function,
+    error: mlua::Error,
+) -> mlua::Error {
+    let Some(line) = listener.info().line_defined else {
+        return error;
+    };
+    // The bare text of a runtime error, so that wrapping it does not name its kind twice.
+    let message = match error {
+        mlua::Error::RuntimeError(message) => message,
+        other => other.to_string(),
+    };
+    mlua::Error::runtime(format!("{module}:{line}: {message}"))
+}
+
+/// Start the message with the phase the profile had reached when it failed.
+pub(crate) fn in_phase(phase: &Cell<&str>, mut error: ListenerError) -> ListenerError {
+    error.message = format!("{}: {}", phase.get(), error.message);
+    error
+}
 
 impl Module {
     pub(crate) fn evaluate<'a, T>(
