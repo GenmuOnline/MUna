@@ -13,6 +13,7 @@ En `mu-world` ya podés configurar viajes, la comisión de retiro y la pérdida 
 | Cotizar un retiro del baúl | [Contrato de la comisión](../README.md#comisión-de-retiro-del-baúl) |
 | Elegir cuánto Zen se pierde al morir | [Contrato de la pérdida](../README.md#pérdida-de-zen-al-morir) |
 | Cobrar también a los baúles al morir | [Contrato y recetas](../README.md#cobrar-también-a-los-baúles) |
+| Proponer la experiencia de cada monstruo | [Contrato de la experiencia](../README.md#experiencia-por-monstruo) |
 | Integrar MUna desde Rust | [Anfitrión ejecutable](../examples/listeners.rs), [API pública](../src/lib.rs) y [decisión de arquitectura](adr/0001-rust-host.md) |
 | Distinguir personaje, jugador, clase y ejemplar | [Glosario](../GLOSSARY.md) y [modelo de objetos](specs/muna.md#modelo-de-objetos-de-muna) |
 
@@ -25,6 +26,7 @@ Desde la raíz, ejecutá `cargo run --locked --example listeners`. La demo usa u
 3. El perfil de reset calcula el cambio. La [regla elegida en la demo](../examples/reset.luau) propone cobrar 5.000.000 Zen, volver al nivel 1, restaurar las bases de la clase y reemplazar los 120 puntos libres por 3.300. La demo comprueba que el personaje conserva su saldo de Zen.
 4. La [fórmula de precio de post](../examples/post_price.luau) calcula 9.000 Zen para ese personaje de nivel 400 con dos publicaciones previas en 60 segundos.
 5. La [regla del baúl](../examples/vault_fee.luau) cotiza 0 Zen para un ítem y 1.000 Zen para un retiro de Zen, sin mover ni cobrar nada.
+6. La [regla de experiencia](../examples/monster_experience.luau) propone 24 de experiencia base para un jugador de nivel 1 que hizo los 120 puntos de daño a un Bull Fighter de nivel 6. Son valores de ensayo.
 
 La [variante acumulativa](../examples/cumulative.luau) sumaría 400 a los 120 puntos libres y conservaría los atributos asignados. Podés comparar las dos propuestas con `cargo test --locked --test reset`. Esas pruebas tampoco requieren PostgreSQL.
 
@@ -41,6 +43,7 @@ El anfitrión genera declaraciones a partir de los nombres disponibles en cada g
 | Comisión de retiro del baúl (`vault-fee`) | `muna::vault_fee_declarations()` | `VaultWithdrawalFee` y el registro `on_vault_withdrawal_fee` |
 | Pérdida de Zen al morir (`death-zen-loss`) | `muna::death_zen_loss_declarations()` | `DeathZenLoss` y el registro `on_death_zen_loss` |
 | Pérdida al morir con baúles (`death-zen-vaults`) | `muna::death_zen_vault_declarations()` | `DeathZenLoss` con `vaults`, `DeathVault` y el registro `on_death_zen_loss` |
+| Experiencia por monstruo (`monster-experience`) | `muna::monster_experience_declarations(classes)` | `MonsterExperience`, sus listas, `classes` como argumento y el registro `on_monster_experience` |
 | Chat | `muna::chat_declarations(&profile)` | Remitente y propuesta visual en `on_chat` |
 | Reset | `muna::reset_declarations(classes)` | Jugador y propuesta en `on_reset` |
 | Premios | `muna::reward_declarations(items, groups)` | Ganador, grupos de premios y definiciones en `on_win` |
@@ -68,7 +71,7 @@ En VS Code, esta configuración de proyecto carga el perfil de comandos con el m
 }
 ```
 
-Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para la comisión del baúl, usá `target/vault-fee.d.luau`. Para la pérdida de Zen al morir, usá `target/death-zen-loss.d.luau`, o `target/death-zen-vaults.d.luau` si el servidor presta baúles. Para presentación del chat, premios y cajas, usá `target/chat.d.luau`, `target/rewards.d.luau` y `target/boxes.d.luau`, respectivamente. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
+Cargá un solo archivo de definiciones por entorno de edición. Con `commands.d.luau`, `player.` ofrece `level` y `stats`. `command:` ofrece `deny`, `reply` y `allow`. El filtro de `reset` es el que admite `allow` en ejecución. Para `/move`, usá `target/move.d.luau`. Para el precio de `/post`, usá `target/post-price.d.luau`. Para la comisión del baúl, usá `target/vault-fee.d.luau`. Para la pérdida de Zen al morir, usá `target/death-zen-loss.d.luau`, o `target/death-zen-vaults.d.luau` si el servidor presta baúles. Para la experiencia por monstruo, usá `target/monster-experience.d.luau`. Para presentación del chat, premios y cajas, usá `target/chat.d.luau`, `target/rewards.d.luau` y `target/boxes.d.luau`, respectivamente. Para el cálculo del reset, usá `target/reset.d.luau`. Para kits, usá `target/starter.d.luau`. Aplicá **Reload Language Server** cuando VS Code lo pida al cambiar el archivo. Si aparece `Unknown type`, verificá el solver, regenerá las declaraciones y comprobá qué perfil cargó el [servidor de lenguaje](../.agents/skills/muna-bindings/SKILL.md#when-a-script-runs-but-editor-types-fail).
 
 ## Diseño y próximas entregas
 
@@ -78,7 +81,7 @@ Los tres documentos de `specs/` conservan el diseño compartido en [mu-server #1
 - [Plan por entregas](specs/planes/2026-12-18-muna.md#orden-y-archivos) con el estado de M1 y M2 en la biblioteca y las tareas S1, S2 y S3 en el servidor.
 - [Evidencia y referencias](specs/evidencia/muna.md) con las [pruebas de M2](specs/evidencia/muna.md#bindings-y-listeners-de-m2), la [comparación con Eluna](specs/evidencia/muna.md#qué-aporta-eluna) y los [criterios de diseño modular](specs/evidencia/muna.md#configuración-modular).
 
-La biblioteca permite probar la [presentación del chat](../README.md#presentación-del-chat), el [precio de las publicaciones](specs/muna.md#nivel-y-costo-de-post), los [premios de eventos](specs/muna.md#eventos-y-premios-en-muna) y las [propuestas de cajas](specs/muna.md#probabilidades-de-las-cajas-por-servidor) con datos de prueba. Su activación y sus efectos en el servidor siguen pendientes de integración.
+La biblioteca permite probar la [presentación del chat](../README.md#presentación-del-chat), el [precio de las publicaciones](specs/muna.md#nivel-y-costo-de-post), los [premios de eventos](specs/muna.md#eventos-y-premios-en-muna) y las [propuestas de cajas](specs/muna.md#probabilidades-de-las-cajas-por-servidor) con datos de prueba. También la [experiencia por monstruo](../README.md#experiencia-por-monstruo). Su activación y sus efectos en el servidor siguen pendientes de integración.
 
 Para saber qué podés ejecutar hoy, usá la [referencia de la biblioteca](../README.md) y las [pruebas de esta revisión](../tests). Una decisión nueva sobre el contrato se documenta aquí. Los cambios en configuración del servidor, persistencia o protocolo corresponden al plan de integración en MU Server.
 

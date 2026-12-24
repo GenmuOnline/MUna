@@ -28,7 +28,9 @@ pub(crate) fn number<T: TryFrom<u32>>(value: &Value, name: &str) -> Result<T> {
 
 pub(crate) fn plain<'a>(value: &'a Value, name: &str) -> Result<&'a Table> {
     if let Value::Table(t) = value
-        && t.metatable().is_none()
+        // `metatable` panics when mlua cannot grow its reference stack. Review this
+        // hidden API whenever the `mlua` pin changes.
+        && !t.has_metatable()
     {
         return Ok(t);
     }
@@ -36,7 +38,7 @@ pub(crate) fn plain<'a>(value: &'a Value, name: &str) -> Result<&'a Table> {
 }
 
 // Suggest a single insertion, deletion, substitution or adjacent transposition.
-fn close(a: &str, b: &str) -> bool {
+pub(crate) fn close(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     if a.len().abs_diff(b.len()) > 1 {
         return false;
@@ -93,6 +95,23 @@ pub(crate) fn seal_with_optional(
     meta.set_readonly(true);
     table.set_metatable(Some(meta))?;
     table.set_readonly(true);
+    Ok(())
+}
+
+/// Seal a dense list lent to a rule. Iteration reads past the last element, so
+/// numeric keys stay absent while a misspelled member fails the evaluation.
+pub(crate) fn seal_list(lua: &Lua, list: &Table, name: &'static str) -> Result<()> {
+    let meta = lua.create_table()?;
+    meta.set(
+        "__index",
+        lua.create_function(move |_, (_, key): (Table, Value)| match key {
+            Value::Integer(_) | Value::Number(_) => Ok(Value::Nil),
+            _ => Err(Error::runtime(format!("unknown {name} member"))),
+        })?,
+    )?;
+    meta.set_readonly(true);
+    list.set_metatable(Some(meta))?;
+    list.set_readonly(true);
     Ok(())
 }
 

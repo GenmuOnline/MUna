@@ -7,6 +7,7 @@
 //! - [Module::vault_withdrawal_fee] quotes a vault withdrawal fee in Zen.
 //! - [Module::death_zen_loss] computes the carried Zen lost on a death by a monster.
 //! - [Module::death_zen_losses] also computes the losses of the vaults the host lends.
+//! - [Module::monster_experience] proposes the base experience of one monster kill.
 //! - [Module::prepare_chat] validates a world profile for chat presentation.
 //! - [Module::on_win] proposes a prize for a confirmed winner.
 //! - [Module::on_box_open] proposes table edits for one opening.
@@ -21,6 +22,7 @@ mod commands;
 mod death_zen_loss;
 mod death_zen_vaults;
 mod module;
+mod monster_experience;
 mod player;
 mod post_price;
 mod proposals;
@@ -46,6 +48,11 @@ pub use death_zen_loss::{DeathZenLoss, death_zen_loss_declarations};
 pub use death_zen_vaults::{DeathVault, DeathZenLosses, death_zen_vault_declarations};
 pub use mlua;
 pub use module::{Error, Limits, ListenerError, Module, Phase};
+pub use monster_experience::{
+    ExperienceContributor, ExperienceDivision, ExperienceMember, ExperienceRecipient,
+    ExperienceRoll, ExperienceShare, MonsterExperience, MonsterExperienceProposal,
+    monster_experience_declarations,
+};
 pub use player::{Character, GmContext, Player, Stats};
 pub use post_price::{PostPriceContext, post_price_declarations};
 pub use reset::{Points, ResetChanges, ResetDecision, reset_declarations};

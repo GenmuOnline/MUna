@@ -44,6 +44,10 @@ Una persona que administra un mundo prepara el equipo inicial de los personajes.
 
 **Pérdida al morir** es el Zen que pierde un personaje cuando lo mata un monstruo. El servidor calcula los importes por defecto. La regla puede elegir cuánto descontar de la mochila y de cada baúl disponible, desde cero hasta su saldo. El servidor confirma todos los descuentos juntos.
 
+**Aportante** es quien hizo daño a un monstruo muerto. **Rematador** es quien el servidor toma como autor de la muerte. **Destinatario** es quien recibe una parte de experiencia, según el modo de reparto. Dentro de una llamada se lo identifica con un número que solo vale en ella.
+
+**Experiencia base** es la que propone la regla para un destinatario antes de los topes, las tasas y los bonos del servidor. En grupo, el **total común** es la experiencia del grupo antes del reparto.
+
 **Paleta** reúne los colores de presentación que la generación y el mundo habilitan para cada canal de chat. `Default` conserva el estilo nativo del canal.
 
 **Grupo de premios** reúne las entradas y pesos que el servidor valida para un evento. La regla de premios puede solicitar una pieza de ese grupo para el ganador confirmado.

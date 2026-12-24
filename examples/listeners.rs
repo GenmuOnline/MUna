@@ -1,7 +1,8 @@
 //! Run with cargo run --locked --example listeners. No network or database.
 use muna::{
-    Character, CommandConfig, CommandDecision, CommandRegistry, Limits, Module, Player,
-    PostPriceContext, Stats, VaultWithdrawalFee, VaultWithdrawalKind,
+    Character, CommandConfig, CommandDecision, CommandRegistry, ExperienceContributor,
+    ExperienceDivision, ExperienceMember, ExperienceRecipient, Limits, Module, MonsterExperience,
+    Player, PostPriceContext, Stats, VaultWithdrawalFee, VaultWithdrawalKind,
 };
 use std::time::{Duration, Instant};
 
@@ -106,5 +107,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Vault withdrawal (item): {item_fee} Zen");
     println!("Vault withdrawal (Zen): {zen_fee} Zen");
     assert_eq!(character.zen, 8_000_000);
+
+    monster_experience(classes)
+}
+
+fn monster_experience(classes: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
+    // Each preparation and each call gets its own absolute deadline.
+    let limits = || -> Result<Limits, std::num::TryFromIntError> {
+        Ok(Limits {
+            memory_bytes: (4 << 20).try_into()?,
+            deadline: Instant::now() + Duration::from_secs(2),
+        })
+    };
+    let preparation = limits()?;
+    let rule = Module::compile(
+        "monster_experience.luau",
+        include_str!("monster_experience.luau"),
+        preparation.deadline,
+    )?;
+    rule.validate_monster_experience(preparation)?;
+    // A Bull Fighter of level 6 and 120 life, killed by a lone player of level 1
+    // who dealt all the damage.
+    let contributions = [ExperienceContributor {
+        member: ExperienceMember {
+            recipient: ExperienceRecipient(1.try_into()?),
+            level: 1.try_into()?,
+            class: "dark_lord",
+        },
+        damage: 120.try_into()?,
+    }];
+    let kill = MonsterExperience {
+        monster_level: 6,
+        monster_max_life: 120.try_into()?,
+        finisher_level: 1.try_into()?,
+        contributions: &contributions,
+        division: ExperienceDivision::Individual,
+    };
+    // A live host draws from its own die. The trial rule asks for no roll.
+    let proposal = rule.monster_experience(&kill, classes, |_| 0, limits()?)?;
+    assert_eq!(proposal.shares[0].base_experience, 24);
+    println!("Monster experience: {proposal:?}");
     Ok(())
 }
